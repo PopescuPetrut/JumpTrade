@@ -1,8 +1,9 @@
 # Submission helpers. `make zip` builds dist/jumptrade-pulse.zip with:
 #   - the code (every file tracked by git, so no .venv or bazel-* output)
 #   - REPORT.md
-#   - artefacts/results/: a snapshot of results/, apart from the results/
-#     directory that ./run.sh and ./build_and_run.sh write to
+#   - results/: the submitted results, where the assignment expects them
+#   - artefacts/results/: an identical copy that ./run.sh and
+#     ./build_and_run.sh never write to, so a rerun cannot overwrite it
 #   - build_and_run.sh: compiles and runs everything
 NAME     := jumptrade-pulse
 DIST     := dist
@@ -36,7 +37,7 @@ zip: artefacts
 		echo "warning: uncommitted changes are included in the archive"
 	rm -rf $(STAGE) $(ZIP)
 	mkdir -p $(STAGE)
-	git ls-files -z -- . ':(exclude)results' | xargs -0 cp --parents -t $(STAGE)
+	git ls-files -z | xargs -0 cp --parents -t $(STAGE)
 	cp -r artefacts $(STAGE)/
 	cd $(DIST) && zip -qr $(NAME).zip $(NAME)
 	rm -rf $(STAGE)
