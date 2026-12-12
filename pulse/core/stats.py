@@ -16,8 +16,8 @@ interfaces". The two ideas that run through this file:
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable
 
 from pulse.core.recording import BUCKET_LIMITS_NS, Event, Phases, Recording, SyscallStat
 

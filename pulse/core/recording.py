@@ -16,8 +16,9 @@ The same JsonlTail reader serves replay (read everything once) and live mode
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -112,7 +113,15 @@ class Recording:
     def run_id(self) -> str:
         if self.metadata:
             return self.metadata["run_id"]
-        return self.path.stem
+        # Grading files have no run_id: derive one that fits the schema pattern.
+        return re.sub(r"[^a-zA-Z0-9_-]", "_", self.path.stem) or "grading"
+
+    def event_index(self, event: Event) -> int:
+        """Position of an event in file order, for /events/<i> pointers."""
+        for i, obj in enumerate(self.raw.get("events", ())):
+            if obj["id"] == event.id:
+                return i
+        raise KeyError(event.id)
 
     @property
     def live(self) -> bool:
@@ -128,12 +137,12 @@ class Recording:
 # --------------------------------------------------------------------------
 
 
-@lru_cache(maxsize=None)
+@cache
 def _schema() -> dict[str, Any]:
     return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 
 
-@lru_cache(maxsize=None)
+@cache
 def _validator(kind: str) -> Draft202012Validator:
     defs = _schema()["$defs"]
     return Draft202012Validator({"$defs": defs, "$ref": f"#/$defs/{kind}"})
@@ -246,6 +255,17 @@ def _check_sample(sample: Sample, where: str) -> None:
     if sample.duration_bins is not None and \
             sum(sample.duration_bins.values()) != sample.syscall_count:
         raise RecordingError(f"{where}: duration_bins sum differs from syscall_count")
+    if sample.syscalls is not None:
+        rows = sample.syscalls
+        if len({r.name for r in rows}) != len(rows):
+            raise RecordingError(f"{where}: duplicate syscall name in breakdown")
+        if sum(r.count for r in rows) != sample.syscall_count:
+            raise RecordingError(f"{where}: syscall breakdown differs from syscall_count")
+        if sum(r.errors for r in rows) != sample.syscall_errors:
+            raise RecordingError(f"{where}: syscall error breakdown differs from syscall_errors")
+        for r in rows:
+            if r.errors > r.count or not r.max_ns <= r.total_ns <= r.count * r.max_ns:
+                raise RecordingError(f"{where}: inconsistent breakdown for {r.name}")
 
 
 def _disclose(rec: Recording) -> None:
@@ -299,8 +319,12 @@ def _load_grading(path: Path) -> Recording:
     raw = tail.read_new()
     tail.finalize()
     rec = Recording(path=path, kind="grading", metadata=None, raw={"samples": raw})
+    if not raw:
+        raise RecordingError(f"{path}: empty grading file")
     for i, obj in enumerate(raw):
         sample = _sample(obj)
+        if sample.pid != raw[0]["pid"]:
+            raise RecordingError(f"{path}:{i + 1}: mixed PIDs in grading file")
         _check_sample(sample, f"{path}:{i + 1}")
         rec.samples.append(sample)
     _disclose(rec)
@@ -308,64 +332,106 @@ def _load_grading(path: Path) -> Recording:
 
 
 def _load_recording(directory: Path) -> Recording:
-    meta_path = directory / "metadata.json"
-    if not meta_path.exists():
-        raise RecordingError(f"{directory}: missing metadata.json")
-    meta = parse_object(meta_path.read_text(encoding="utf-8"), "metadata", str(meta_path))
-    finished = meta["status"] != "recording"
+    return Follower(directory).poll()
 
-    sample_tail = JsonlTail(directory / "samples.jsonl", "sample")
-    raw_samples = sample_tail.read_new()
-    event_path = directory / "events.jsonl"
-    raw_events: list[dict[str, Any]] = []
-    if "threshold_ns" in meta:
-        event_tail = JsonlTail(event_path, "event")
-        raw_events = event_tail.read_new()
+
+class Follower:
+    """Follow a recording directory while the collector writes it.
+
+    Replay and live mode share this code: load() is one poll(). Each poll
+    reads metadata again, appends only new complete lines, validates them
+    and refreshes the disclosures. Once metadata leaves status "recording",
+    the next poll applies the end-of-recording checks.
+    """
+
+    def __init__(self, directory: str | Path):
+        self.directory = Path(directory)
+        self._samples = JsonlTail(self.directory / "samples.jsonl", "sample")
+        self._events = JsonlTail(self.directory / "events.jsonl", "event")
+        self._next_start = 0
+        self._seen_ids: set[int] = set()
+        self._finished = False
+        self.recording: Recording | None = None
+
+    @property
+    def finished(self) -> bool:
+        return self._finished
+
+    def poll(self) -> Recording:
+        if self._finished:
+            return self.recording
+        directory = self.directory
+        meta_path = directory / "metadata.json"
+        if not meta_path.exists():
+            raise RecordingError(f"{directory}: missing metadata.json")
+        # The runner replaces metadata atomically, so a read sees a whole file.
+        meta = parse_object(meta_path.read_text(encoding="utf-8"), "metadata", str(meta_path))
+        if self.recording is None:
+            self.recording = Recording(path=directory, kind="recording", metadata=meta,
+                                       raw={"metadata": meta, "samples": [], "events": []})
+        rec = self.recording
+        if meta["run_id"] != rec.metadata["run_id"]:
+            raise RecordingError(f"{meta_path}: run_id changed while following")
+        rec.metadata = rec.raw["metadata"] = meta
+        finished = meta["status"] != "recording"
+
+        # Metadata first, then lines: everything written before finalization
+        # is on disk once the status says so.
+        for obj in self._samples.read_new():
+            self._add_sample(obj, meta)
+        event_path = self._events.path
+        if "threshold_ns" in meta:
+            new_events = [self._add_event(obj, meta) for obj in self._events.read_new()]
+            if new_events:
+                # Replay order; raw keeps file order so /events/<i> stays valid.
+                rec.events.sort(key=lambda e: (e.start_ns, e.id))
+        elif event_path.exists():
+            raise RecordingError(f"{event_path}: events present but no threshold_ns in metadata")
+
         if finished:
-            event_tail.finalize()
-    elif event_path.exists():
-        raise RecordingError(f"{event_path}: events present but no threshold_ns in metadata")
-    if finished:
-        sample_tail.finalize()
+            self._samples.finalize()
+            if "threshold_ns" in meta:
+                self._events.finalize()
+            if meta["status"] in ("complete", "partial"):
+                if not rec.samples:
+                    raise RecordingError(f"{directory}: finalized recording has no samples")
+                if self._next_start != meta["duration_ns"]:
+                    raise RecordingError(
+                        f"{directory}: samples end at {self._next_start} ns, "
+                        f"metadata duration_ns is {meta['duration_ns']}")
+            self._finished = True
 
-    rec = Recording(path=directory, kind="recording", metadata=meta,
-                    raw={"metadata": meta, "samples": raw_samples, "events": raw_events})
+        rec.issues = []
+        _disclose(rec)
+        return rec
 
-    expected_start = 0
-    for i, obj in enumerate(raw_samples):
-        where = f"{sample_tail.path}:{i + 1}"
+    def _add_sample(self, obj: dict[str, Any], meta: dict[str, Any]) -> None:
+        rec = self.recording
+        where = f"{self._samples.path}:{len(rec.samples) + 1}"
         if obj["run_id"] != meta["run_id"] or obj["pid"] != meta["pid"]:
             raise RecordingError(f"{where}: run_id or pid differs from metadata")
         sample = _sample(obj)
-        if sample.start_ns != expected_start:
+        if sample.start_ns != self._next_start:
             raise RecordingError(f"{where}: gap or overlap (starts at "
-                                 f"{sample.start_ns}, expected {expected_start})")
-        expected_start += sample.elapsed_ns
+                                 f"{sample.start_ns}, expected {self._next_start})")
         _check_sample(sample, where)
+        self._next_start += sample.elapsed_ns
         rec.samples.append(sample)
+        rec.raw["samples"].append(obj)
 
-    seen_ids: set[int] = set()
-    for i, obj in enumerate(raw_events):
-        where = f"{event_path}:{i + 1}"
+    def _add_event(self, obj: dict[str, Any], meta: dict[str, Any]) -> Event:
+        rec = self.recording
+        where = f"{self._events.path}:{len(rec.raw['events']) + 1}"
         if obj["run_id"] != meta["run_id"] or obj["pid"] != meta["pid"]:
             raise RecordingError(f"{where}: run_id or pid differs from metadata")
         event = _event(obj)
-        if event.id in seen_ids:
+        if event.id in self._seen_ids:
             raise RecordingError(f"{where}: duplicate event id {event.id}")
-        seen_ids.add(event.id)
         if event.phases is not None:
             p = event.phases
             if p.running_ns + p.blocked_ns + p.runnable_ns + p.unknown_ns != event.duration_ns:
                 raise RecordingError(f"{where}: phases do not sum to duration_ns")
+        self._seen_ids.add(event.id)
         rec.events.append(event)
-    # Replay order; raw keeps file order so evidence pointers stay valid.
-    rec.events.sort(key=lambda e: (e.start_ns, e.id))
-
-    if finished and not rec.samples:
-        raise RecordingError(f"{directory}: finalized recording has no samples")
-    if finished and meta["status"] in ("complete", "partial") and \
-            expected_start != meta["duration_ns"]:
-        raise RecordingError(f"{directory}: samples end at {expected_start} ns, "
-                             f"metadata duration_ns is {meta['duration_ns']}")
-    _disclose(rec)
-    return rec
+        rec.raw["events"].append(obj)
+        return event

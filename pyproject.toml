@@ -7,11 +7,13 @@ requires-python = ">=3.12"
 dependencies = [
     "jsonschema>=4",
     "jsonpointer>=3",
+    "textual>=8.2.8",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8",
+    "ruff>=0.17.7",
 ]
 
 [build-system]
@@ -23,3 +25,13 @@ module-root = ""
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[project.scripts]
+pulse = "pulse.cli:main"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP"]

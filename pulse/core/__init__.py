@@ -2,6 +2,7 @@
 
 from pulse.core.recording import (
     Event,
+    Follower,
     Phases,
     Recording,
     RecordingError,
@@ -13,6 +14,7 @@ from pulse.core.recording import (
 
 __all__ = [
     "Event",
+    "Follower",
     "Phases",
     "Recording",
     "RecordingError",

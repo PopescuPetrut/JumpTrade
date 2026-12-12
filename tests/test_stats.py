@@ -8,7 +8,14 @@ import pytest
 
 from pulse.core import load
 from pulse.core.stats import (
-    budget, coarse_interval, fine_interval, phase_totals, slowest, tail, totals, window,
+    budget,
+    coarse_interval,
+    fine_interval,
+    phase_totals,
+    slowest,
+    tail,
+    totals,
+    window,
 )
 
 FIXTURES = Path(__file__).resolve().parents[1] / "docs" / "fixtures"

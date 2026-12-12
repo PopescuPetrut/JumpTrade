@@ -22,7 +22,7 @@ def test_fixture_loads(name, run_id, blocked, runnable):
     assert len(rec.samples) == 2
     assert [s.elapsed_ns for s in rec.samples] == [1_000_000_000, 50_000_000]
     assert sum(s.syscall_count for s in rec.samples) == 5
-    total = [sum(col) for col in zip(*(s.histogram for s in rec.samples))]
+    total = [sum(col) for col in zip(*(s.histogram for s in rec.samples), strict=True)]
     assert total == [4, 0, 0, 0, 1]
     (event,) = rec.events
     assert (event.syscall, event.start_ns, event.duration_ns) == ("fsync", 995_000_000, 12_000_000)
@@ -94,3 +94,55 @@ def test_reports_unreconciled_events(tmp_path):
     issues = load(copy).issues
     assert any("does not reconcile" in i for i in issues)
     assert any("dropped" in i for i in issues)
+
+
+def test_follow_a_live_recording(tmp_path):
+    from pulse.core import Follower
+    from pulse.core.stats import budget, totals, window
+
+    src = FIXTURES / "blocked"
+    final_meta = json.loads((src / "metadata.json").read_text())
+    live_meta = {k: v for k, v in final_meta.items()
+                 if k not in ("duration_ns", "eligible_events", "dropped_events")}
+    live_meta.update(status="recording", exit_seen=False)
+    samples = (src / "samples.jsonl").read_text().splitlines(keepends=True)
+    event = (src / "events.jsonl").read_text()
+
+    d = tmp_path / "live"
+    d.mkdir()
+    (d / "metadata.json").write_text(json.dumps(live_meta))
+    (d / "samples.jsonl").write_text(samples[0][:30])  # half a line so far
+
+    follower = Follower(d)
+    rec = follower.poll()
+    assert rec.live and rec.samples == []
+    assert any("provisional" in i for i in rec.issues)
+
+    with (d / "samples.jsonl").open("a") as f:
+        f.write(samples[0][30:])
+    assert len(follower.poll().samples) == 1
+    assert totals(window(rec)).calls == 3
+
+    with (d / "samples.jsonl").open("a") as f:
+        f.write(samples[1])
+    (d / "events.jsonl").write_text(event)
+    rec = follower.poll()
+    assert len(rec.samples) == 2 and len(rec.events) == 1
+    # Live: the event stream is not reconciled yet, so no exact excess.
+    assert budget(window(rec), 100_000).excess_ns is None
+
+    (d / "metadata.json").write_text(json.dumps(final_meta))
+    rec = follower.poll()
+    assert follower.finished and not rec.live and rec.issues == []
+    assert budget(window(rec), 100_000).excess_ns == 11_900_000
+    assert follower.poll() is rec  # finished: no more reading
+
+
+def test_follow_rejects_duration_mismatch(tmp_path):
+    copy = tmp_path / "rec"
+    shutil.copytree(FIXTURES / "blocked", copy)
+    meta = json.loads((copy / "metadata.json").read_text())
+    meta["duration_ns"] = 2_000_000_000
+    (copy / "metadata.json").write_text(json.dumps(meta))
+    with pytest.raises(RecordingError, match="samples end at"):
+        load(copy)
