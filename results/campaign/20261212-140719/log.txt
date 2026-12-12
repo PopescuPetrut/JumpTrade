@@ -1,0 +1,175 @@
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (3 packages loaded, 0 targets configured)
+Analyzing: 35 targets (3 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (7 packages loaded, 428 targets configured).
+[25 / 31] [Prepa] Executing genrule //observer:observer_skel_h
+INFO: Found 35 targets...
+INFO: Elapsed time: 3.030s, Critical Path: 2.01s
+INFO: 26 processes: 5 action cache hit, 14 internal, 12 linux-sandbox.
+INFO: Build completed successfully, 26 total actions
+Watching PID 59874; Ctrl-C to stop.
+{"timestamp":1797077245,"pid":59874,"syscall_count":75,"syscall_errors":19,"unmatched_exits":1,"start_failures":0,"syscall_duration_histogram":[51,6,0,0,18]}
+{"timestamp":1797077246,"pid":59874,"syscall_count":76,"syscall_errors":19,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[54,3,0,0,19]}
+{"timestamp":1797077247,"pid":59874,"syscall_count":80,"syscall_errors":20,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[55,5,0,0,20]}
+PASS: captured failed calls and calls lasting at least 10 ms
+
+### io-intensive shm consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.373s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/io-intensive-shm-consumer-64bd69d0fe78
+Partial optional breakdown in 2 sample(s).
+Observer output: results/io-intensive-shm-consumer.json
+Eligible events: 10105, dropped: 0
+results/io-intensive-shm-consumer.json: OK (samples=21, lifetime coverage unknown)
+
+### io-intensive shm producer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.340s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/io-intensive-shm-producer-663f0b925c1c
+Observer output: results/io-intensive-shm-producer.json
+Eligible events: 9915, dropped: 0
+results/io-intensive-shm-producer.json: OK (samples=20, lifetime coverage unknown)
+
+### io-intensive unix consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.308s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/io-intensive-unix-consumer-7bdf30bc94ce
+Partial optional breakdown in 6 sample(s).
+Observer output: results/io-intensive-unix-consumer.json
+Eligible events: 10087, dropped: 0
+results/io-intensive-unix-consumer.json: OK (samples=20, lifetime coverage unknown)
+
+### io-intensive unix producer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.300s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/io-intensive-unix-producer-a22112593b55
+Observer output: results/io-intensive-unix-producer.json
+Eligible events: 53, dropped: 0
+results/io-intensive-unix-producer.json: OK (samples=20, lifetime coverage unknown)
+
+### io-intensive net consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.280s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/io-intensive-net-consumer-b1ae5f48fe8d
+Observer output: results/io-intensive-net-consumer.json
+Eligible events: 10118, dropped: 0
+results/io-intensive-net-consumer.json: OK (samples=20, lifetime coverage unknown)
+
+### io-intensive net producer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.294s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/io-intensive-net-producer-27629d6ffa2b
+Observer output: results/io-intensive-net-producer.json
+Eligible events: 4, dropped: 0
+results/io-intensive-net-producer.json: OK (samples=1, lifetime coverage unknown)
+
+### io-intensive net-iovec consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.238s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/io-intensive-net-iovec-consumer-c3b588af11c3
+Observer output: results/io-intensive-net-iovec-consumer.json
+Eligible events: 10163, dropped: 0
+results/io-intensive-net-iovec-consumer.json: OK (samples=21, lifetime coverage unknown)
+
+### io-intensive net-iovec producer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.278s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/io-intensive-net-iovec-producer-f07d6c7fbd1c
+Observer output: results/io-intensive-net-iovec-producer.json
+Eligible events: 2, dropped: 0
+results/io-intensive-net-iovec-producer.json: OK (samples=1, lifetime coverage unknown)
+run                                    samples     calls  errors  status    revision
+market-data-shm-producer                     1        44       2  complete  91f7624c66b1
+market-data-shm-consumer                     1        39       2  complete  91f7624c66b1
+market-data-unix-producer                    1       148       3  complete  91f7624c66b1
+market-data-unix-consumer                    1       138       2  complete  91f7624c66b1
+market-data-net-producer                     1       147       2  complete  91f7624c66b1
+market-data-net-consumer                     1       138       2  complete  91f7624c66b1
+cpu-intensive-shm-producer                  91        39       2  complete  91f7624c66b1
+cpu-intensive-shm-consumer                 102        39       2  complete  91f7624c66b1
+cpu-intensive-unix-producer                 12        53       3  complete  91f7624c66b1
+cpu-intensive-unix-consumer                 24        47       2  complete  91f7624c66b1
+cpu-intensive-net-producer                  12     10042       2  complete  91f7624c66b1
+cpu-intensive-net-consumer                  13     10038       2  complete  91f7624c66b1
+io-intensive-shm-producer                   20     19962      10  complete  8cd853469c1f
+io-intensive-shm-consumer                   21     30072       2  complete  8cd853469c1f
+io-intensive-unix-producer                  20     10136       3  complete  8cd853469c1f
+io-intensive-unix-consumer                  20     30106       2  complete  8cd853469c1f
+io-intensive-net-producer                    1     10135       2  complete  8cd853469c1f
+io-intensive-net-consumer                   20     30108       2  complete  8cd853469c1f
+Campaign log: results/campaign/20261212-140719

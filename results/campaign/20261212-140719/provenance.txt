@@ -1,0 +1,26 @@
+== start: 2026-12-12T14:07:19+02:00
+host racheta kernel 6.6.87.2-microsoft-standard-WSL2 cpus 12
+8cd853469c1fda8c574fdf012254bda3b337c3a2
+?? results/campaign/20261212-140719/
+?? results/recordings/market-data-shm-consumer-ef039d94b645/
+== end: 2026-12-12T14:10:10+02:00
+host racheta kernel 6.6.87.2-microsoft-standard-WSL2 cpus 12
+8cd853469c1fda8c574fdf012254bda3b337c3a2
+ M results/io-intensive-shm-consumer.json
+?? results/campaign/20261212-140719/
+?? results/io-intensive-net-consumer.json
+?? results/io-intensive-net-iovec-consumer.json
+?? results/io-intensive-net-iovec-producer.json
+?? results/io-intensive-net-producer.json
+?? results/io-intensive-shm-producer.json
+?? results/io-intensive-unix-consumer.json
+?? results/io-intensive-unix-producer.json
+?? results/recordings/io-intensive-net-consumer-b1ae5f48fe8d/
+?? results/recordings/io-intensive-net-iovec-consumer-c3b588af11c3/
+?? results/recordings/io-intensive-net-iovec-producer-f07d6c7fbd1c/
+?? results/recordings/io-intensive-net-producer-27629d6ffa2b/
+?? results/recordings/io-intensive-shm-consumer-64bd69d0fe78/
+?? results/recordings/io-intensive-shm-producer-663f0b925c1c/
+?? results/recordings/io-intensive-unix-consumer-7bdf30bc94ce/
+?? results/recordings/io-intensive-unix-producer-a22112593b55/
+?? results/recordings/market-data-shm-consumer-ef039d94b645/

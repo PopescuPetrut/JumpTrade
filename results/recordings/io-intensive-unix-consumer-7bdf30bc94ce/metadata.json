@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "run_id": "io-intensive-unix-consumer-7bdf30bc94ce",
+  "workload": "io-intensive",
+  "ipc": "unix",
+  "role": "consumer",
+  "revision": "8cd853469c1fda8c574fdf012254bda3b337c3a2",
+  "environment": "racheta",
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "mode": "full",
+  "capture": "launch",
+  "status": "complete",
+  "exec_seen": true,
+  "exit_seen": true,
+  "launch_delay_ns": 500000000,
+  "threshold_ns": 100000,
+  "input_id": "sha256-a3ea99e76027e0647344032f965785de113d45b2f77aab263d74ac8f26f3cc3d",
+  "pid": 61489,
+  "eligible_events": 10087,
+  "dropped_events": 0,
+  "notes": [
+    "Partial optional breakdown in 6 sample(s)."
+  ],
+  "duration_ns": 19989110172
+}
