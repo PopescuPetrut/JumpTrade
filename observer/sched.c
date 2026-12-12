@@ -18,7 +18,9 @@
 #include "sched.h"
 #include "sched_account.h"
 
-#define READ_ATTEMPTS 8
+/* Thread exits bump the generation. A process that starts and ends hundreds
+ * of threads per second can overlap several reads in a row. */
+#define READ_ATTEMPTS 64
 #define COPY_ATTEMPTS 4
 
 static int read_thread(int fd, __u32 key, struct thread_sched *out)

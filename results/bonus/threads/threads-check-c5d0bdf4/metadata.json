@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "run_id": "threads-check-c5d0bdf4",
+  "workload": "threads-probe",
+  "ipc": "none",
+  "role": "other",
+  "pid": 127472,
+  "revision": "9b69aae254d7e35a78518acc9e5a4a0ab9cffce9",
+  "environment": "petrut-laptop",
+  "kernel": "7.0.0-44-generic",
+  "mode": "full",
+  "capture": "launch",
+  "status": "complete",
+  "exec_seen": true,
+  "exit_seen": true,
+  "threshold_ns": 1000000,
+  "notes": [
+    "Scheduler totals unavailable in 2 sample(s): ambiguous, untracked or inconsistent thread state."
+  ],
+  "eligible_events": 90,
+  "dropped_events": 0,
+  "duration_ns": 45702368119
+}

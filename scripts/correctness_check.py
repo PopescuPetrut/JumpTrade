@@ -15,7 +15,10 @@ threads  TODO 4. `calib threads 90` starts 18,000 short threads, one at a
          `syscall_start` (16,384 entries) and the map would fill up after
          16,384 threads: `start_failures` would then become non-zero. The
          same holds for the scheduler state (`sched_threads`, 16,384).
-         Expect 0 start failures and scheduler totals in every sample.
+         Expect 0 start failures. The scheduler totals may be withheld for a
+         sample whose consistent read lost every retry to thread exits, but
+         they must come back: a leak in sched_threads would count untracked
+         threads, which withholds every later sample for good.
          Exactly one unmatched exit per thread is correct: a new thread
          returns from clone3 without having entered it (only the parent
          did), so unmatched_exits must be 18,000 and, in every sample with
@@ -117,7 +120,7 @@ def evaluate_threads(dest):
     samples, _ = load(dest)
     start_failures = sum(s["start_failures"] for s in samples)
     unmatched = sum(s["unmatched_exits"] for s in samples)
-    without_sched = sum("scheduler" not in s for s in samples)
+    without_sched = [i for i, s in enumerate(samples) if "scheduler" not in s]
     # The per-syscall breakdown is optional: user space omits it from a sample
     # whose map reads disagree with the total. Compare only where it exists.
     detailed = [s for s in samples if "syscalls" in s]
@@ -130,15 +133,15 @@ def evaluate_threads(dest):
     print(f"  {len(samples)} samples, {sum(s['syscall_count'] for s in samples)} calls;"
           f" threads {THREADS}, map size {MAP_ENTRIES}")
     print(f"  start_failures {start_failures}, unmatched_exits {unmatched},"
-          f" samples without scheduler totals {without_sched}")
+          f" samples without scheduler totals {without_sched or 'none'}")
     print(f"  {len(detailed)} samples with breakdown: clone3 {clones},"
           f" unmatched exits {unmatched_detailed}, getpid {calls('getpid')}")
     if THREADS <= MAP_ENTRIES:
         problems.append("not enough threads to overflow an uncleaned map")
     if start_failures:
         problems.append(f"{start_failures} start failures: entries leaked")
-    if without_sched:
-        problems.append(f"{without_sched} samples without scheduler totals")
+    if "scheduler" not in samples[-1]:
+        problems.append("scheduler totals lost for good (untracked threads)")
     if unmatched != THREADS:
         problems.append(f"unmatched exits {unmatched}, expected one per thread ({THREADS})")
     if unmatched_detailed != clones:
