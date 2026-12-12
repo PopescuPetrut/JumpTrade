@@ -58,19 +58,6 @@ int on_sys_enter(void *ctx)
 	 * entry timestamp (bpf_ktime_get_ns()) in syscall_start, keyed by
 	 * pid_tgid. Increment start_failures if the update fails.
 	 */
-	__u64 pid_tgid = bpf_get_current_pid_tgid();
-	__u64 now = bpf_ktime_get_ns();
-	struct syscall_stats *s;
-
-	if (!is_target(pid_tgid))
-		return 0;
-
-	/* The only realistic failure is a full map. */
-	if (bpf_map_update_elem(&syscall_start, &pid_tgid, &now, BPF_ANY)) {
-		s = this_cpu_stats();
-		if (s)
-			s->start_failures++;
-	}
 	return 0;
 }
 
