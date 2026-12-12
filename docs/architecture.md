@@ -2,7 +2,7 @@
 
 **Demo question** — Two syscalls took 12 ms each. Was the thread blocked, waiting for CPU time, or running? Select a spike, replay the evidence, then compare a second run against a latency budget.
 
-The [assignment](../README.md) defines grading. The [v1 contract](recording-schema.md), [fixtures](fixtures/) and [validator](validate.py) are available now. The collector extensions, runner changes and interfaces below are planned.
+The [assignment](../README.md) defines grading. The [v1 contract](recording-schema.md), [fixtures](fixtures/) and [validator](validate.py) are available now. The basic observer and synchronized runner are implemented. The detailed events, scheduler metrics and interfaces below are planned.
 
 ## Team boundaries
 

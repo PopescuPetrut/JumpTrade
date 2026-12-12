@@ -36,44 +36,8 @@ consumer | producer) ;;
 *) usage ;;
 esac
 
-sudo=sudo
-[ "$(id -u)" -eq 0 ] && sudo=
-
 root=$(cd "$(dirname "$0")" && pwd)
 cd "$root"
 bazel build //... >/dev/null
 
-bin=$root/bazel-bin
-out=$root/results/$workload-$ipc-$role.json
-mkdir -p "$root/results"
-
-pids=()
-cleanup() {
-	kill "${pids[@]}" 2>/dev/null || true
-	wait 2>/dev/null || true
-}
-trap cleanup EXIT
-
-# Workloads open their input files relative to the variant directory.
-cd "$root/$workload/$dir"
-
-"$bin/$workload/$prefix-$ipc-producer" >/dev/null &
-producer=$!
-pids+=("$producer")
-sleep 0.5
-
-"$bin/$workload/$prefix-$ipc-consumer" >/dev/null &
-consumer=$!
-pids+=("$consumer")
-
-target=$producer
-[ "$role" = consumer ] && target=$consumer
-
-$sudo "$bin/observer/observer" "$target" >"$out" &
-pids+=("$!")
-
-wait "$consumer" "$producer" || true
-# Let the observer emit the last interval.
-sleep 1.5
-
-echo "Observer output: $out ($(wc -l <"$out") samples)"
+exec python3 scripts/run_workload.py "$workload" "$ipc" "$role" "$prefix" "$dir"

@@ -7,15 +7,15 @@ The schema defines wire keys, required fields and types. This document defines s
 ## Handoff
 
 - Keep `observer PID` and `./run.sh <workload> <shm|unix|net> [consumer|producer]`. The original stdout and `results/<workload>-<ipc>-<role>.json` remain JSON Lines with the seven assignment keys, one object per sample. Preserve the existing bucket order. No events or log text in that stream.
-- For recorded launches the planned collector command is `observer PID --wait-exec --record DIR --threshold-ns 100000`. Omit `--wait-exec` to attach immediately to a running PID. The runner creates a fresh `results/recordings/<run_id>/` and passes the ID as the directory basename. The collector writes extended samples alongside the identical seven stdout values. The runner writes metadata atomically at start and finish. Never overwrite another recording.
+- For recorded launches the runner starts `observer PID --wait-exec` on a stopped target. This private pipe starts with `READY` after attachment, then each JSON line adds `start_ns` and `elapsed_ns` to the seven grading fields. The unprivileged runner writes the seven-field grading file and adds the run ID and schema version to the extended samples in a fresh `results/recordings/<run_id>/`. It publishes metadata atomically and replaces the grading file only after success. The current basic mode omits the optional event stream and scheduler detail.
 - The planned interface commands are `pulse live DIR`, `pulse replay DIR`, `pulse compare A B`, `pulse check BASELINE_GROUP CANDIDATE_GROUP --metric max_syscall_ns --limit-percent 10` and `pulse web DIR`. A group is a directory containing one subdirectory per repeat. Basic grading files can be graphed alone with unknown coverage. Do not invent timing or replay detail for them.
 - UTF-8. One complete object per JSONL line with a trailing newline. Live readers wait for incomplete lines. Reject an unterminated record on finalization. Ignore unknown optional keys in v1. Reject unsupported schema versions. Missing optional fields mean unavailable. Zero means measured zero.
 
 | File in recording | Schema in `$defs` | Owner |
 |---|---|---|
-| Grading file outside the recording | grading_sample per line | A, collector stdout via runner |
+| Grading file outside the recording | grading_sample per line | A, runner |
 | `metadata.json` | metadata | A, runner |
-| `samples.jsonl` | sample per line | A, observer |
+| `samples.jsonl` | sample per line | A, runner from collector pipe |
 | `events.jsonl` | event per line, may be empty | A, observer when threshold enabled |
 | `analysis.json` | analysis, source local | B, optional offline output |
 | `ai-analysis.json` | analysis, source ai | B, optional annotation |

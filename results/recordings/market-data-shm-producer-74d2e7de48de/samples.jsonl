@@ -1,0 +1,1 @@
+{"timestamp": 1797072780, "pid": 42413, "start_ns": 0, "elapsed_ns": 1000734, "syscall_count": 44, "syscall_errors": 2, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [35, 9, 0, 0, 0], "schema_version": 1, "run_id": "market-data-shm-producer-74d2e7de48de"}
