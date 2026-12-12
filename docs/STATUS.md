@@ -62,60 +62,18 @@ See [PROGRES-pulse-core.md](PROGRES-pulse-core.md) and [TUI.md](TUI.md).
 recordings. For example, it reports the TCP producer's `accept` as 500.69
 of 500.71 ms blocked, which is the 500 ms launcher delay.
 
-## Measured so far (laptop, not the course VM)
+## Measured (complete)
 
-12 of 18 runs are complete and valid: all of market-data and all of
-cpu-intensive. For I/O, only `io-intensive shm consumer` is complete
-(`88bc2b6cdade`).
+All 18 required runs plus the 2 `net-iovec` runs are complete, with no losses:
+- market-data and cpu-intensive come from `petrut-laptop` (kernel 7.0.0-44);
+- io-intensive comes from `racheta` (WSL2 6.6.87).
 
-The other 5 required I/O runs and the 2 `net-iovec` runs are **missing**.
+`scripts/campaign_check.py` passes. It now finds the recording behind each grading file by
+content, not by file time, because a git checkout resets file times.
 
-## Open problem: I/O runs on a slow disk
+[REPORT.md](../REPORT.md) answers the three questions and documents the bonus features and
+experiments A and C.
 
-The I/O consumers `fsync` after every one of the 10,000 updates.
-
-On this laptop, the repo is on a rotating SATA HDD where one `fsync` takes
-about 50 ms. That makes a run take ~740 s, but `run_workload.py` stops a
-run at `TIMEOUT = 600` s. The failed runs `0ab7eba7a534` and
-`61069b88ad9e` show this; they are kept as evidence.
-
-On the NVMe `/home`, `fsync` takes about 7 ms:
-- the shm consumer finished in 66 s;
-- the shm producer `bbae98d420b4` was paced correctly by the consumer
-  (~324 `futex` waits per second) but was interrupted by hand after 32 s.
-  It was not broken.
-
-To finish the I/O runs, do one of the following:
-- run from a checkout on a fast disk (or on the course VM):
-  `scripts/campaign.sh io-intensive`, then `python3 -B scripts/campaign_check.py`;
-- or raise `TIMEOUT` in `scripts/run_workload.py` and be patient on the HDD.
-
-Then:
-- `python3 -B scripts/report_tables.py > results/report-tables.md`;
-- write `REPORT.md`, answering the three questions from handoff section 10.
-
-## Facts already visible in the data, for REPORT.md
-
-- **market-data shm:** 44 calls for the producer and 39 for the consumer,
-  all of them setup (`mmap`, `openat`, ...). There are 0 calls per update.
-  The producer lives 0.4 ms and exits before the consumer starts (handoff
-  section 4).
-- **market-data unix/net:**
-  - the producer makes 100 `sendto`, one per update;
-  - the consumer makes 101 `recvfrom`: 100 updates plus EOF;
-  - the producer's lifetime of ~501 ms is mostly one `accept`, blocked for
-    500.7 ms while waiting for the delayed consumer.
-- **cpu-intensive unix:**
-  - 10 `writev` and 10 `readv`, matching 10,000 values in groups of 1,024;
-  - the consumer's single `readv` is blocked for 11.12 s because the
-    producer computes everything before sending;
-  - the consumer's lifetime is 23.4 s.
-- **cpu-intensive net:** 10,000 `sendto` and 10,001 `recvfrom`. The consumer
-  overlaps its computation with the producer: 1.2 ms blocked and a
-  lifetime of 12.3 s.
-- **cpu-intensive shm:** 39 calls in 90–100 s at ~100% CPU. The consumer
-  polls, and its switch-outs are preemptions (0 blocked).
-- **io-intensive shm consumer, NVMe:**
-  - 10,000 `fsync`;
-  - the slow buckets are populated by `fsync`;
-  - on the HDD, the same calls took about 50 ms each.
+Left, optional:
+- bonus experiment B, observer overhead;
+- the web interface and the LLM layer.

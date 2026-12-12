@@ -1,7 +1,5 @@
 Environment `petrut-laptop`, kernel `7.0.0-44-generic`, revision `91f7624c66b1`, mode `full`, threshold 100000 ns.
 
-Missing runs: io-intensive-shm-producer, io-intensive-unix-producer, io-intensive-unix-consumer, io-intensive-net-producer, io-intensive-net-consumer, io-intensive-net-iovec-producer, io-intensive-net-iovec-consumer
-
 ### Totals per run
 
 | workload | ipc | role | lifetime ms | samples | calls | errors | most frequent syscalls |
@@ -18,7 +16,23 @@ Missing runs: io-intensive-shm-producer, io-intensive-unix-producer, io-intensiv
 | cpu-intensive | unix | consumer | 23433.6 | 24 | 47 | 2 | readv 10, mmap 8, close 3, fstat 3 |
 | cpu-intensive | net | producer | 11703.2 | 12 | 10042 | 2 | sendto 10000, mmap 8, close 4, fstat 3 |
 | cpu-intensive | net | consumer | 12270.0 | 13 | 10038 | 2 | recvfrom 10001, mmap 8, close 3, fstat 3 |
-| io-intensive | shm | consumer | 65342.9 | 66 | 30007 | 2 | write 10066, fsync 10001, futex 9900, mmap 9 |
+| io-intensive | shm | producer | 19945.1 | 20 | 19962 | 10 | futex 19830, write 66, read 26, mmap 9 |
+| io-intensive | shm | consumer | 20505.8 | 21 | 30072 | 2 | write 9072, fsync 9014, futex 8970, mmap 9 |
+| io-intensive | unix | producer | 19432.3 | 20 | 10136 | 3 | sendto 10000, write 66, read 26, mmap 8 |
+| io-intensive | unix | consumer | 19989.1 | 20 | 30106 | 2 | write 7015, recvfrom 6969, fsync 6969, mmap 8 |
+| io-intensive | net | producer | 557.8 | 1 | 10135 | 2 | sendto 10000, write 66, read 26, mmap 8 |
+| io-intensive | net | consumer | 19799.0 | 20 | 30108 | 2 | write 10066, recvfrom 10003, fsync 10001, mmap 8 |
+| io-intensive | net-iovec | producer | 507.0 | 1 | 292 | 2 | writev 157, write 66, read 26, mmap 8 |
+| io-intensive | net-iovec | consumer | 20739.0 | 21 | 20266 | 2 | write 10066, fsync 10001, readv 161, mmap 8 |
+
+Per-syscall names come from the optional breakdown. Samples whose breakdown
+disagreed with the mandatory totals omit it (noted in metadata), so names
+can undercount; `syscall_count` is always complete.
+
+| run | calls | calls with a per-syscall breakdown |
+|---|---:|---:|
+| io-intensive shm consumer | 30072 | 27096 (90.1%) |
+| io-intensive unix consumer | 30106 | 20991 (69.7%) |
 
 ### Duration histogram (count, share of calls)
 
@@ -36,7 +50,14 @@ Missing runs: io-intensive-shm-producer, io-intensive-unix-producer, io-intensiv
 | cpu-intensive unix consumer | 36 (76.6%) | 10 (21.3%) | 0 (0.0%) | 0 (0.0%) | 1 (2.1%) |
 | cpu-intensive net producer | 10024 (99.8%) | 17 (0.2%) | 0 (0.0%) | 0 (0.0%) | 1 (0.0%) |
 | cpu-intensive net consumer | 10018 (99.8%) | 19 (0.2%) | 0 (0.0%) | 1 (0.0%) | 0 (0.0%) |
-| io-intensive shm consumer | 12401 (41.3%) | 7605 (25.3%) | 1 (0.0%) | 9877 (32.9%) | 123 (0.4%) |
+| io-intensive shm producer | 9980 (50.0%) | 67 (0.3%) | 17 (0.1%) | 9888 (49.5%) | 10 (0.1%) |
+| io-intensive shm consumer | 127 (0.4%) | 19840 (66.0%) | 105 (0.3%) | 9986 (33.2%) | 14 (0.0%) |
+| io-intensive unix producer | 9966 (98.3%) | 117 (1.2%) | 5 (0.0%) | 0 (0.0%) | 48 (0.5%) |
+| io-intensive unix consumer | 7482 (24.9%) | 12537 (41.6%) | 87 (0.3%) | 9991 (33.2%) | 9 (0.0%) |
+| io-intensive net producer | 10029 (99.0%) | 102 (1.0%) | 3 (0.0%) | 0 (0.0%) | 1 (0.0%) |
+| io-intensive net consumer | 9835 (32.7%) | 10155 (33.7%) | 117 (0.4%) | 9994 (33.2%) | 7 (0.0%) |
+| io-intensive net-iovec producer | 249 (85.3%) | 41 (14.0%) | 1 (0.3%) | 0 (0.0%) | 1 (0.3%) |
+| io-intensive net-iovec consumer | 94 (0.5%) | 10009 (49.4%) | 163 (0.8%) | 9984 (49.3%) | 16 (0.1%) |
 
 ### Scheduler totals (whole lifetime)
 
@@ -54,7 +75,14 @@ Missing runs: io-intensive-shm-producer, io-intensive-unix-producer, io-intensiv
 | cpu-intensive unix consumer | 12306.3 | 52.5% | 11119.6 | 7.7 | 837 | 3 |
 | cpu-intensive net producer | 11200.7 | 95.7% | 500.4 | 2.1 | 73 | 5 |
 | cpu-intensive net consumer | 12267.6 | 100.0% | 1.2 | 1.2 | 58 | 0 |
-| io-intensive shm consumer | 685.2 | 1.0% | 64596.4 | 61.4 | 20121 | 139 |
+| io-intensive shm producer | 612.6 | 3.1% | 19260.7 | 71.8 | 9922 | 100 |
+| io-intensive shm consumer | 2059.2 | 10.0% | 18284.7 | 162.0 | 20120 | 174 |
+| io-intensive unix producer | 62.9 | 0.3% | 19369.0 | 0.4 | 50 | 4 |
+| io-intensive unix consumer | 1789.6 | 9.0% | 18033.1 | 166.4 | 20117 | 186 |
+| io-intensive net producer | 51.2 | 9.2% | 505.7 | 0.8 | 22 | 1 |
+| io-intensive net consumer | 1797.3 | 9.1% | 17843.6 | 158.2 | 20114 | 143 |
+| io-intensive net-iovec producer | 6.2 | 1.2% | 500.7 | 0.0 | 1 | 0 |
+| io-intensive net-iovec consumer | 1766.3 | 8.5% | 18798.9 | 173.8 | 20114 | 159 |
 
 ### Slowest call per run (from slow_syscall events)
 
@@ -67,7 +95,14 @@ Missing runs: io-intensive-shm-producer, io-intensive-unix-producer, io-intensiv
 | cpu-intensive unix consumer | readv | 0.4 | 11119.7 | 0.0 | 11119.6 | 0.0 | 0.0 |
 | cpu-intensive net producer | accept | 0.3 | 500.4 | 0.0 | 500.4 | 0.0 | 0.0 |
 | cpu-intensive net consumer | recvfrom | 0.3 | 1.2 | 0.0 | 1.2 | 0.0 | 0.0 |
-| io-intensive shm consumer | fsync | 26514.4 | 69.4 | 0.0 | 69.4 | 0.0 | 0.0 |
+| io-intensive shm producer | futex | 1.0 | 503.5 | 0.0 | 503.5 | 0.0 | 0.0 |
+| io-intensive shm consumer | fsync | 18902.3 | 73.5 | 0.1 | 73.4 | 0.0 | 0.0 |
+| io-intensive unix producer | accept | 0.8 | 504.1 | 0.0 | 504.1 | 0.0 | 0.0 |
+| io-intensive unix consumer | fsync | 17267.5 | 58.0 | 0.1 | 57.9 | 0.0 | 0.0 |
+| io-intensive net producer | accept | 0.8 | 505.8 | 0.0 | 505.7 | 0.0 | 0.0 |
+| io-intensive net consumer | fsync | 14071.8 | 36.9 | 0.1 | 36.8 | 0.0 | 0.0 |
+| io-intensive net-iovec producer | accept | 0.7 | 500.7 | 0.0 | 500.7 | 0.0 | 0.0 |
+| io-intensive net-iovec consumer | fsync | 12256.5 | 39.6 | 0.1 | 39.4 | 0.0 | 0.0 |
 
 ### Where syscall time went (top 3 by total time)
 
@@ -85,7 +120,14 @@ Missing runs: io-intensive-shm-producer, io-intensive-unix-producer, io-intensiv
 | cpu-intensive unix consumer | readv: 10, 11119.9; mmap: 8, 0.0; connect: 1, 0.0 |
 | cpu-intensive net producer | accept: 1, 500.4; sendto: 10000, 9.8; mmap: 8, 0.0 |
 | cpu-intensive net consumer | recvfrom: 10001, 8.3; connect: 1, 0.1; close: 3, 0.0 |
-| io-intensive shm consumer | fsync: 10001, 64983.1; write: 10066, 145.0; futex: 9900, 37.6 |
+| io-intensive shm producer | futex: 19830, 19466.0; write: 66, 0.3; read: 26, 0.2 |
+| io-intensive shm consumer | fsync: 9014, 17251.6; write: 9072, 458.9; futex: 8970, 277.4 |
+| io-intensive unix producer | sendto: 10000, 18904.3; accept: 1, 504.1; write: 66, 0.2 |
+| io-intensive unix consumer | fsync: 6969, 13199.0; write: 7015, 340.1; recvfrom: 6969, 59.8 |
+| io-intensive net producer | accept: 1, 505.8; sendto: 10000, 28.7; write: 66, 0.2 |
+| io-intensive net consumer | fsync: 10001, 18673.5; write: 10066, 501.8; recvfrom: 10003, 66.8 |
+| io-intensive net-iovec producer | accept: 1, 500.7; writev: 157, 2.3; read: 26, 0.1 |
+| io-intensive net-iovec consumer | fsync: 10001, 19666.9; write: 10066, 522.0; readv: 161, 3.1 |
 
 ### Health
 
@@ -103,4 +145,11 @@ Missing runs: io-intensive-shm-producer, io-intensive-unix-producer, io-intensiv
 | cpu-intensive unix consumer | `cpu-intensive-unix-consumer-b7164a99560f` | 0 | 0 | 1 | 0 |
 | cpu-intensive net producer | `cpu-intensive-net-producer-9fc5baee3926` | 0 | 0 | 1 | 0 |
 | cpu-intensive net consumer | `cpu-intensive-net-consumer-5a6620eaea6f` | 0 | 0 | 1 | 0 |
-| io-intensive shm consumer | `io-intensive-shm-consumer-88bc2b6cdade` | 0 | 0 | 10001 | 0 |
+| io-intensive shm producer | `io-intensive-shm-producer-663f0b925c1c` | 0 | 0 | 9915 | 0 |
+| io-intensive shm consumer | `io-intensive-shm-consumer-64bd69d0fe78` | 0 | 0 | 10105 | 0 |
+| io-intensive unix producer | `io-intensive-unix-producer-a22112593b55` | 0 | 0 | 53 | 0 |
+| io-intensive unix consumer | `io-intensive-unix-consumer-7bdf30bc94ce` | 0 | 0 | 10087 | 0 |
+| io-intensive net producer | `io-intensive-net-producer-27629d6ffa2b` | 0 | 0 | 4 | 0 |
+| io-intensive net consumer | `io-intensive-net-consumer-b1ae5f48fe8d` | 0 | 0 | 10118 | 0 |
+| io-intensive net-iovec producer | `io-intensive-net-iovec-producer-f07d6c7fbd1c` | 0 | 0 | 2 | 0 |
+| io-intensive net-iovec consumer | `io-intensive-net-iovec-consumer-c3b588af11c3` | 0 | 0 | 10163 | 0 |

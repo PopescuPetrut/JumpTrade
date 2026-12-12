@@ -1,4 +1,4 @@
-"""Print the measured tables for REPORT.md from the newest complete recordings.
+"""Print the measured tables for REPORT.md from the recordings behind results/*.json.
 
     python3 -B scripts/report_tables.py > results/report-tables.md
 
@@ -13,7 +13,9 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-RECORDINGS = ROOT / "results" / "recordings"
+sys.path.insert(0, str(ROOT))
+from scripts.campaign_check import matching_recording, read_grading  # noqa: E402
+
 WORKLOADS = ("market-data", "cpu-intensive", "io-intensive")
 IPCS = ("shm", "unix", "net")
 ROLES = ("producer", "consumer")
@@ -21,17 +23,9 @@ BUCKETS = ("<10us", "10-100us", "100us-1ms", "1-10ms", ">=10ms")
 
 
 def newest(label):
-    found = []
-    for path in RECORDINGS.glob(f"{label}-*"):
-        if not path.name[len(label) + 1:].isalnum():
-            continue  # io-intensive-net-iovec-* must not match io-intensive-net
-        try:
-            meta = json.loads((path / "metadata.json").read_text())
-        except (OSError, ValueError):
-            continue
-        if meta.get("status") == "complete":
-            found.append((path.stat().st_mtime, path, meta))
-    return max(found, key=lambda x: x[0], default=(None, None, None))[1:]
+    """The recording behind results/<label>.json (see campaign_check)."""
+    rows = read_grading(label)
+    return matching_recording(label, rows) if rows else (None, None)
 
 
 def read_jsonl(path):
@@ -63,7 +57,7 @@ def summarize(label):
         errors=sum(s["syscall_errors"] for s in samples),
         unmatched=sum(s["unmatched_exits"] for s in samples),
         start_failures=sum(s["start_failures"] for s in samples),
-        hist=hist, by_name=calls, time_by_name=time_ns,
+        hist=hist, by_name=calls, breakdown_calls=sum(calls.values()), time_by_name=time_ns,
         sched_samples=len(sched),
         cpu_ns=sched[-1]["cpu_time_ns"] if sched else None,
         blocked_ns=sum(x["blocked_ns"] for x in sched) if sched else None,
@@ -110,6 +104,16 @@ def main():
         if s:
             print(f"| {w} | {i} | {r} | {ms(s['duration_ns'])} | {s['samples']} | "
                   f"{s['calls']} | {s['errors']} | {top(s['by_name'])} |")
+
+    print("\nPer-syscall names come from the optional breakdown. Samples whose breakdown")
+    print("disagreed with the mandatory totals omit it (noted in metadata), so names")
+    print("can undercount; `syscall_count` is always complete.\n")
+    print("| run | calls | calls with a per-syscall breakdown |")
+    print("|---|---:|---:|")
+    for (w, i, r), s in runs.items():
+        if s and s["breakdown_calls"] != s["calls"]:
+            print(f"| {w} {i} {r} | {s['calls']} | {s['breakdown_calls']} "
+                  f"({pct(s['breakdown_calls'], s['calls'])}) |")
 
     print("\n### Duration histogram (count, share of calls)\n")
     print("| run | " + " | ".join(BUCKETS) + " |")

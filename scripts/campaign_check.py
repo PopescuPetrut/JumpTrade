@@ -19,10 +19,39 @@ from scripts.run_workload import GRADING_FIELDS  # noqa: E402
 RESULTS = ROOT / "results"
 
 
-def newest_recording(label):
-    found = [p for p in (RESULTS / "recordings").glob(f"{label}-*")
-             if p.name[len(label) + 1:].isalnum() and (p / "metadata.json").is_file()]
-    return max(found, key=lambda p: p.stat().st_mtime, default=None)
+def candidates(label):
+    """Recording directories for exactly this label, with their metadata."""
+    for path in sorted((RESULTS / "recordings").glob(f"{label}-*")):
+        if not path.name[len(label) + 1:].isalnum():
+            continue  # io-intensive-net-iovec-* is not io-intensive-net
+        try:
+            meta = json.loads((path / "metadata.json").read_text())
+        except (OSError, ValueError):
+            continue
+        yield path, meta
+
+
+def matching_recording(label, rows):
+    """The complete recording whose samples project onto the grading rows.
+
+    File times are useless here: a git checkout gives every file the same
+    fresh mtime. The content identifies the run.
+    """
+    for path, meta in candidates(label):
+        if meta.get("status") != "complete":
+            continue
+        samples = [json.loads(line) for line in
+                   (path / "samples.jsonl").read_text().splitlines() if line.strip()]
+        if [{k: s.get(k) for k in GRADING_FIELDS} for s in samples] == rows:
+            return path, meta
+    return None, None
+
+
+def read_grading(label):
+    path = RESULTS / f"{label}.json"
+    if not path.is_file() or not path.stat().st_size:
+        return None
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
 def main():
@@ -31,32 +60,22 @@ def main():
     for workload, ipc, role in product(("market-data", "cpu-intensive", "io-intensive"),
                                        ("shm", "unix", "net"), ("producer", "consumer")):
         label = f"{workload}-{ipc}-{role}"
-        path = RESULTS / f"{label}.json"
-        if not path.is_file() or not path.stat().st_size:
+        rows = read_grading(label)
+        if rows is None:
             problems.append(f"{label}: missing or empty")
             continue
-        rows = [json.loads(line) for line in path.read_text().splitlines()]
         calls = sum(r["syscall_count"] for r in rows)
         errors = sum(r["syscall_errors"] for r in rows)
         if calls != sum(sum(r["syscall_duration_histogram"]) for r in rows):
             problems.append(f"{label}: histogram does not add up to syscall_count")
-        recording = newest_recording(label)
+        if list(rows[0]) != list(GRADING_FIELDS):
+            problems.append(f"{label}: unexpected grading fields")
+        recording, meta = matching_recording(label, rows)
         status = revision = "-"
         if recording is None:
-            problems.append(f"{label}: no recording directory")
+            problems.append(f"{label}: no complete recording matches the grading file")
         else:
-            meta = json.loads((recording / "metadata.json").read_text())
-            status, revision = meta.get("status", "-"), meta.get("revision", "-")[:12]
-            samples = [json.loads(line) for line in
-                       (recording / "samples.jsonl").read_text().splitlines()]
-            projected = [{k: s.get(k) for k in rows[0]} for s in samples]
-            if status != "complete":
-                problems.append(f"{label}: newest recording status {status}")
-            if projected != rows:
-                problems.append(f"{label}: grading file is not the newest recording "
-                                f"({recording.name})")
-            if list(rows[0]) != list(GRADING_FIELDS):
-                problems.append(f"{label}: unexpected grading fields")
+            status, revision = meta["status"], meta.get("revision", "-")[:12]
         print(f"{label:38} {len(rows):7} {calls:9} {errors:7}  {status:9} {revision}")
     for p in problems:
         print("PROBLEM:", p)
