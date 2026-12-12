@@ -28,12 +28,17 @@ for tool in bazel clang bpftool python3; do
 	fi
 done
 if [ -e /usr/include/bpf/libbpf.h ]; then echo "  ok   libbpf-dev"; else echo "  MISSING libbpf-dev"; missing=1; fi
+if python3 -c 'import jsonschema, jsonpointer' 2>/dev/null; then
+	echo "  ok   python3-jsonschema, python3-jsonpointer"
+else
+	echo "  note python3-jsonschema/jsonpointer missing: the schema check will be skipped (optional)"
+fi
 if [ -e /sys/kernel/btf/vmlinux ]; then echo "  ok   kernel BTF ($(uname -r))"; else echo "  MISSING /sys/kernel/btf/vmlinux (kernel without BTF)"; missing=1; fi
 if [ $missing = 1 ]; then
 	cat <<'HINT'
 
 Install the toolchain (Ubuntu), then run ./run_all again:
-  sudo apt install -y build-essential clang llvm libbpf-dev bpftool
+  sudo apt install -y build-essential clang llvm libbpf-dev bpftool python3-jsonschema python3-jsonpointer
   sudo curl -fL -o /usr/local/bin/bazel \
     "https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-$(dpkg --print-architecture)"
   sudo chmod +x /usr/local/bin/bazel

@@ -64,7 +64,17 @@ def describe(rows, rec, key):
     return (f"{calls} calls" + (f", {k} {key}" if key else "")), (calls, k)
 
 
+def schema_check_available():
+    try:
+        import jsonpointer  # noqa: F401
+        import jsonschema  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def main():
+    schema = schema_check_available()
     new, ref, labels = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
     print(f"\n{'run':30} {'expected':14} {'yours':26} {'ours (submitted)':26} verdict")
     print("-" * 104)
@@ -81,10 +91,11 @@ def main():
             health = sum(r["unmatched_exits"] + r["start_failures"] for r in rows)
             if health:
                 problems.append(f"{health} unmatched/failed")
-            valid = subprocess.run([sys.executable, "-B", str(ROOT / "docs/validate.py"),
-                                    str(rec)], capture_output=True, text=True)
-            if valid.returncode:
-                problems.append("validator")
+            if schema:
+                valid = subprocess.run([sys.executable, "-B", str(ROOT / "docs/validate.py"),
+                                        str(rec)], capture_output=True, text=True)
+                if valid.returncode:
+                    problems.append("validator")
             want = UPDATES if key == "sendto" else UPDATES + 1
             if key and k != want:
                 problems.append(f"{k} {key}, want {want}")
@@ -96,6 +107,9 @@ def main():
     print("-" * 104)
     print(f"{len(labels) - failed}/{len(labels)} OK. Startup calls may differ by a few between"
           " machines; the per-update counts may not.")
+    if not schema:
+        print("Schema validation skipped: python3-jsonschema / python3-jsonpointer not installed\n"
+              "  (sudo apt install -y python3-jsonschema python3-jsonpointer). Other checks ran.")
     sys.exit(1 if failed else 0)
 
 

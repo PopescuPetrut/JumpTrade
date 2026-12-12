@@ -32,7 +32,11 @@ python3 -B scripts/smoke_observer.py
 run() {
 	printf '\n### %s %s %s\n' "$1" "$2" "$3"
 	./run.sh "$1" "$2" "$3"
-	python3 -B docs/validate.py "results/$1-$2-$3.json"
+	if python3 -c 'import jsonschema, jsonpointer' 2>/dev/null; then
+		python3 -B docs/validate.py "results/$1-$2-$3.json"
+	else
+		echo "schema check skipped: apt install python3-jsonschema python3-jsonpointer"
+	fi
 	# Consumers truncate the log, so keep each run's copy.
 	if [ -f updates.log ]; then cp updates.log "$out/$1-$2-$3.updates.log"; fi
 	sudo -v

@@ -492,7 +492,7 @@ All commands run from the repository root, or from the archive root, which works
 
 **1. Prerequisites** (Ubuntu, as in the assignment):
 ```console
-sudo apt install -y build-essential clang llvm libbpf-dev bpftool
+sudo apt install -y build-essential clang llvm libbpf-dev bpftool python3-jsonschema python3-jsonpointer
 # Bazel via Bazelisk, see README.md "Setup"
 ls /sys/kernel/btf/vmlinux        # the kernel must expose BTF
 ```

@@ -17,7 +17,7 @@ sudo bazel-bin/observer/observer <PID>          # the observer alone, on any pro
 bazel-bin/observer/observer --help              # options: --interval-ms, --duration-s, --output, ...
 ```
 
-Prerequisites (Ubuntu): `sudo apt install -y build-essential clang llvm libbpf-dev bpftool`, plus Bazel ([Setup](#setup)). The kernel must expose `/sys/kernel/btf/vmlinux`. Results and answers: [REPORT.md](REPORT.md).
+Prerequisites (Ubuntu): `sudo apt install -y build-essential clang llvm libbpf-dev bpftool python3-jsonschema python3-jsonpointer`, plus Bazel ([Setup](#setup)). The kernel must expose `/sys/kernel/btf/vmlinux`. Results and answers: [REPORT.md](REPORT.md).
 
 
 **PULSE team handoff** · [Start here for analysis and UI](docs/README.md) · [Architecture and six-hour plan](docs/architecture.md) · [Recording contract](docs/recording-schema.md)
@@ -166,7 +166,7 @@ The VM does not come with the eBPF toolchain or with Bazel, so install them once
 
    ```console
    sudo apt update
-   sudo apt install -y build-essential clang llvm libbpf-dev bpftool
+   sudo apt install -y build-essential clang llvm libbpf-dev bpftool python3-jsonschema python3-jsonpointer
    ```
 
    `clang` compiles the kernel side to BPF bytecode, `bpftool` generates `vmlinux.h` and the skeleton headers, and `libbpf-dev` provides the library the user side links against.
