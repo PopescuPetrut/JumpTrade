@@ -32,6 +32,15 @@ We measured all 18 required configurations with `run.sh` and answered the three 
 
 ## Submission layout
 
+**Where to start reading.** The graded observer is `observer/`: about 1,500 lines of C, 1,156 of them in `observer.bpf.c`, `main.c` and `observer.h`. The TODOs are in `observer.bpf.c` (`duration_bucket`, `on_sys_enter`, `on_sys_exit`, `on_thread_exit`) and in `main.c` (`stats_sub`, `read_totals`). Everything under `pulse/`, `tests/` and `docs/` is optional analysis tooling for bonus item B5. The required part does not depend on it.
+
+**How to run.** Run from the archive root, on a machine with `clang`, `libbpf-dev`, `bpftool` and Bazel. Runs do not need git: the archive has no `.git`, and the code revision comes from the `REVISION` file.
+
+```console
+./build_and_run.sh                       # build, unit test, all 18 runs + net-iovec (asks for sudo once)
+./run.sh market-data shm consumer        # or a single run, as in the assignment
+```
+
 | Path in the archive | Contents |
 |---|---|
 | `REPORT.md` | This report |
