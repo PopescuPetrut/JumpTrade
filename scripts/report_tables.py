@@ -1,0 +1,166 @@
+"""Print the measured tables for REPORT.md from the newest complete recordings.
+
+    python3 -B scripts/report_tables.py > results/report-tables.md
+
+Every number in the report comes from here, so the tables can be
+regenerated after a new campaign instead of being copied by hand.
+"""
+
+from collections import Counter
+from itertools import product
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+RECORDINGS = ROOT / "results" / "recordings"
+WORKLOADS = ("market-data", "cpu-intensive", "io-intensive")
+IPCS = ("shm", "unix", "net")
+ROLES = ("producer", "consumer")
+BUCKETS = ("<10us", "10-100us", "100us-1ms", "1-10ms", ">=10ms")
+
+
+def newest(label):
+    found = []
+    for path in RECORDINGS.glob(f"{label}-*"):
+        if not path.name[len(label) + 1:].isalnum():
+            continue  # io-intensive-net-iovec-* must not match io-intensive-net
+        try:
+            meta = json.loads((path / "metadata.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if meta.get("status") == "complete":
+            found.append((path.stat().st_mtime, path, meta))
+    return max(found, key=lambda x: x[0], default=(None, None, None))[1:]
+
+
+def read_jsonl(path):
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def summarize(label):
+    path, meta = newest(label)
+    if path is None:
+        return None
+    samples = read_jsonl(path / "samples.jsonl")
+    events = read_jsonl(path / "events.jsonl")
+    hist = [sum(s["syscall_duration_histogram"][i] for s in samples) for i in range(5)]
+    calls = Counter()
+    time_ns = Counter()
+    for s in samples:
+        for sc in s.get("syscalls", []):
+            calls[sc["name"]] += sc["count"]
+            time_ns[sc["name"]] += sc["total_ns"]
+    sched = [s["scheduler"] for s in samples if "scheduler" in s]
+    phases = Counter()
+    for e in events:
+        for k, v in e.get("phases", {}).items():
+            phases[k] += v
+    return dict(
+        label=label, run_id=meta["run_id"], meta=meta, samples=len(samples),
+        duration_ns=meta.get("duration_ns", 0),
+        calls=sum(s["syscall_count"] for s in samples),
+        errors=sum(s["syscall_errors"] for s in samples),
+        unmatched=sum(s["unmatched_exits"] for s in samples),
+        start_failures=sum(s["start_failures"] for s in samples),
+        hist=hist, by_name=calls, time_by_name=time_ns,
+        sched_samples=len(sched),
+        cpu_ns=sched[-1]["cpu_time_ns"] if sched else None,
+        blocked_ns=sum(x["blocked_ns"] for x in sched) if sched else None,
+        runnable_ns=sum(x["runnable_ns"] for x in sched) if sched else None,
+        switches=sum(x["context_switches"] for x in sched) if sched else None,
+        migrations=sum(x.get("migrations", 0) for x in sched) if sched else None,
+        events=events, event_phases=phases,
+    )
+
+
+def ms(ns):
+    return "-" if ns is None else f"{ns / 1e6:.1f}"
+
+
+def pct(part, whole):
+    return f"{100 * part / whole:.1f}%" if whole else "-"
+
+
+def top(counter, n=4):
+    return ", ".join(f"{name} {count}" for name, count in counter.most_common(n))
+
+
+def main():
+    runs = {}
+    for w, i, r in product(WORKLOADS, IPCS, ROLES):
+        runs[(w, i, r)] = summarize(f"{w}-{i}-{r}")
+    for r in ROLES:
+        runs[("io-intensive", "net-iovec", r)] = summarize(f"io-intensive-net-iovec-{r}")
+    missing = [f"{w}-{i}-{r}" for (w, i, r), s in runs.items() if s is None]
+
+    meta = next((s["meta"] for s in runs.values() if s), None)
+    if meta:
+        print(f"Environment `{meta['environment']}`, kernel `{meta['kernel']}`, "
+              f"revision `{meta['revision'][:12]}`, mode `{meta['mode']}`, "
+              f"threshold {meta.get('threshold_ns')} ns.\n")
+    if missing:
+        print("Missing runs: " + ", ".join(missing) + "\n")
+
+    print("### Totals per run\n")
+    print("| workload | ipc | role | lifetime ms | samples | calls | errors | "
+          "most frequent syscalls |")
+    print("|---|---|---|---:|---:|---:|---:|---|")
+    for (w, i, r), s in runs.items():
+        if s:
+            print(f"| {w} | {i} | {r} | {ms(s['duration_ns'])} | {s['samples']} | "
+                  f"{s['calls']} | {s['errors']} | {top(s['by_name'])} |")
+
+    print("\n### Duration histogram (count, share of calls)\n")
+    print("| run | " + " | ".join(BUCKETS) + " |")
+    print("|---|" + "---:|" * 5)
+    for (w, i, r), s in runs.items():
+        if s:
+            cells = [f"{c} ({pct(c, s['calls'])})" for c in s["hist"]]
+            print(f"| {w} {i} {r} | " + " | ".join(cells) + " |")
+
+    print("\n### Scheduler totals (whole lifetime)\n")
+    print("| run | cpu ms | cpu % of lifetime | blocked ms | runnable ms | "
+          "switch-outs | migrations |")
+    print("|---|---:|---:|---:|---:|---:|---:|")
+    for (w, i, r), s in runs.items():
+        if s and s["cpu_ns"] is not None:
+            print(f"| {w} {i} {r} | {ms(s['cpu_ns'])} | {pct(s['cpu_ns'], s['duration_ns'])} | "
+                  f"{ms(s['blocked_ns'])} | {ms(s['runnable_ns'])} | {s['switches']} | "
+                  f"{s['migrations']} |")
+
+    print("\n### Slowest call per run (from slow_syscall events)\n")
+    print("| run | syscall | start ms | duration ms | running | blocked | runnable | unknown |")
+    print("|---|---|---:|---:|---:|---:|---:|---:|")
+    for (w, i, r), s in runs.items():
+        if not s or not s["events"]:
+            continue
+        e = max(s["events"], key=lambda e: e["duration_ns"])
+        p = e.get("phases")
+        cells = ([ms(p[k]) for k in ("running_ns", "blocked_ns", "runnable_ns", "unknown_ns")]
+                 if p else ["-"] * 4)
+        print(f"| {w} {i} {r} | {e['syscall']} | {ms(e['start_ns'])} | {ms(e['duration_ns'])} | "
+              + " | ".join(cells) + " |")
+
+    print("\n### Where syscall time went (top 3 by total time)\n")
+    print("| run | syscall: count, total ms |")
+    print("|---|---|")
+    for (w, i, r), s in runs.items():
+        if s:
+            cells = "; ".join(f"{n}: {s['by_name'][n]}, {ms(t)}"
+                              for n, t in s["time_by_name"].most_common(3))
+            print(f"| {w} {i} {r} | {cells} |")
+
+    print("\n### Health\n")
+    print("| run | run id | unmatched exits | start failures | eligible events | dropped |")
+    print("|---|---|---:|---:|---:|---:|")
+    for (w, i, r), s in runs.items():
+        if s:
+            m = s["meta"]
+            print(f"| {w} {i} {r} | `{s['run_id']}` | {s['unmatched']} | {s['start_failures']} "
+                  f"| {m.get('eligible_events', '-')} | {m.get('dropped_events', '-')} |")
+    sys.exit(1 if missing else 0)
+
+
+if __name__ == "__main__":
+    main()
