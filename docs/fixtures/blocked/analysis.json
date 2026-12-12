@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "run_id": "demo-blocked",
+  "source": "local",
+  "summary": "One call exceeded 100 microseconds. Its largest phase was blocked.",
+  "findings": [
+    {
+      "title": "Blocked during fsync",
+      "severity": "warning",
+      "evidence": [
+        "/events/0/duration_ns",
+        "/events/0/phases/blocked_ns"
+      ],
+      "explanation": "The thread spent 11 of 12 ms blocked.",
+      "alternatives": [
+        "Filesystem contention",
+        "Storage writeback"
+      ],
+      "next_experiment": "Compare a synthetic run with a different sync frequency."
+    }
+  ],
+  "limitations": [
+    "Synthetic data with only five calls."
+  ]
+}

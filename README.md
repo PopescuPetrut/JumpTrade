@@ -1,5 +1,7 @@
 # eBPF Market Data Observer
 
+**PULSE team handoff** · [Start here for analysis and UI](docs/README.md) · [Architecture and six-hour plan](docs/architecture.md) · [Recording contract](docs/recording-schema.md)
+
 ## Objectives
 
 * Learn how a process interacts with the kernel: system calls, scheduling, memory.
@@ -134,7 +136,7 @@ Pick what you find interesting; each feature must be documented in `REPORT.md` (
 
 ## Building and Running
 
-Everything runs inside the course [virtual machine](../../info/resources/README.md#virtual-machine) (Ubuntu 26.04).
+Run the experiments inside the Ubuntu 26.04 course VM linked in the [official setup instructions](https://cs-pub-ro.github.io/operating-systems/assignments/ebpf-observer/#building-and-running).
 
 ### Setup
 

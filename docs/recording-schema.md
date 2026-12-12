@@ -1,0 +1,56 @@
+# PULSE recording contract v1
+
+[Plan](architecture.md) · [JSON Schema, draft 2020-12](pulse-v1.schema.json) · [Blocked fixture](fixtures/blocked/) · [Runnable fixture](fixtures/runnable/) · [Comparison](fixtures/comparison.json)
+
+The schema defines wire keys, required fields and types. This document defines semantics. Every example under `docs/fixtures` is synthetic. Do not copy fixture output into submission results.
+
+## Handoff
+
+- Keep `observer PID` and `./run.sh <workload> <shm|unix|net> [consumer|producer]`. The original stdout and `results/<workload>-<ipc>-<role>.json` remain JSON Lines with the seven assignment keys, one object per sample. Preserve the existing bucket order. No events or log text in that stream.
+- For recorded launches the planned collector command is `observer PID --wait-exec --record DIR --threshold-ns 100000`. Omit `--wait-exec` to attach immediately to a running PID. The runner creates a fresh `results/recordings/<run_id>/` and passes the ID as the directory basename. The collector writes extended samples alongside the identical seven stdout values. The runner writes metadata atomically at start and finish. Never overwrite another recording.
+- The planned interface commands are `pulse live DIR`, `pulse replay DIR`, `pulse compare A B`, `pulse check BASELINE_GROUP CANDIDATE_GROUP --metric max_syscall_ns --limit-percent 10` and `pulse web DIR`. A group is a directory containing one subdirectory per repeat. Basic grading files can be graphed alone with unknown coverage. Do not invent timing or replay detail for them.
+- UTF-8. One complete object per JSONL line with a trailing newline. Live readers wait for incomplete lines. Reject an unterminated record on finalization. Ignore unknown optional keys in v1. Reject unsupported schema versions. Missing optional fields mean unavailable. Zero means measured zero.
+
+| File in recording | Schema in `$defs` | Owner |
+|---|---|---|
+| Grading file outside the recording | grading_sample per line | A, collector stdout via runner |
+| `metadata.json` | metadata | A, runner |
+| `samples.jsonl` | sample per line | A, observer |
+| `events.jsonl` | event per line, may be empty | A, observer when threshold enabled |
+| `analysis.json` | analysis, source local | B, optional offline output |
+| `ai-analysis.json` | analysis, source ai | B, optional annotation |
+| `comparison.json` outside either recording | comparison per metric | B, optional check output |
+
+## Identity, completeness and time
+
+`run_id` identifies one target run. The same PID can appear in many runs. Use workload and role names from run.sh, IPC shm, unix, net or net-iovec for the extra experiment. Set revision to the Git commit, environment to a stable VM/configuration label and kernel to the release. For regression runs include `input_id` (file digest or generated workload parameters) and `launch_delay_ns` (configured producer head start). Include `messages` only for verified completed updates. Use notes for load, CPU placement or errors.
+
+- Publish `status=recording` while live. `capture=launch` means the target was held until attachment. `complete` requires observed exec and process exit, successful workloads, a final drain and nonempty contiguous samples. A successful `attach` always ends as `partial`. Both require `duration_ns` at finalization. Use `failed` for invalid launches, failed workloads or collection errors. Keep diagnostics in notes and exclude failed runs from comparisons. A complete lifetime can still have lost detail.
+- `timestamp` is Unix seconds at sample end, for display only. All other times are integer nanoseconds. Both streams share a monotonic origin at workload exec (or attach for a running PID). Use relative offsets in recordings. Avoid absolute epoch nanoseconds in JavaScript. Order by monotonic offsets, even if wall time repeats.
+- Samples begin at 0, with actual `elapsed_ns` between snapshots. The last ends at `duration_ns` and can be shorter than a second. Sum counts before dividing by observed seconds. Charge each call once in the interval in which the exit was counted. A call may start before that interval. Live events can arrive out of order.
+
+## Samples and events
+
+- The five histogram buckets have exclusive upper limits 10,000, 100,000, 1,000,000 and 10,000,000 ns, then no limit. Their sum equals `syscall_count`. Errors are matched negative returns. Unmatched exits and failed start inserts are separate diagnostics. A missing entry can occur on late attach or at the exec boundary. Disclose it.
+- If present, `syscalls` partitions the matched calls and errors by Linux syscall name, with `nr_<number>` fallback. Totals and maxima are per interval. Maxima require interval tracking in the collector, not subtraction of two lifetime maxima. Omit unsupported breakdowns.
+- Optional `duration_bins` counts all matched calls, including fast ones. Key k represents durations (2^(k−1), 2^k] ns, except key 0 includes 0 and 1 ns. Omit empty bins. Sum equals the sample count. Merge by key numerically before computing percentiles.
+- Optional `scheduler.cpu_time_ns` is cumulative CPU time summed across target threads since origin. Everything else in scheduler is per interval. CPU percent = 100 × CPU delta / elapsed_ns and may exceed 100. Round to two decimal places or finer. Blocked and runnable are disjoint thread times. Do not add syscall wall time to these totals.
+- Set metadata `threshold_ns` when streaming matched calls with duration **≥ threshold**, including 0 for all calls. On finalization require `eligible_events` (independent count before ring reservation) and `dropped_events` (reservation failures), even if zero. The number of saved events plus drops must equal the eligible count. Without a threshold omit the file and both counters.
+- Assign each event a unique integer ID per run. Use (run_id, id) for bookmarks. `ret` is the signed syscall result. Sort replay by (start_ns, id), without reindexing evidence references.
+- If available, `phases` must sum to event duration. Unknown time is explicit. Missing phases mean no decomposition. A phase total doesn't encode switch order. Never draw a fabricated chronological sequence. Numbers in phase summaries describe that call only.
+
+## Analysis rules shared by both interfaces
+
+Use the matched calls in the selected window. For N = 0 show zero calls and no percentiles or violation percentage. Label live numbers provisional. Exact incident-based calculations require a reconciled event stream with zero drops. If any sample lacks fine bins, use the five mandatory buckets for the entire selection.
+
+1. **Budgets.** A violation takes strictly longer than B. With lossless events and B ≥ threshold, count durations > B and sum duration − B over violations. Otherwise show bounds from the histogram or label unavailable. Never extrapolate missing incidents. A 100 µs call is captured at threshold 100 µs and meets a 100 µs budget.
+2. **Tails.** For fraction p use nearest rank r = ceil(p × N). With M lossless events and r > N − M, the exact result is element r − (N − M) in ascending duration order, counting from 1. Otherwise report the containing histogram interval, including open ends. Never average sample percentiles. Flag N × (1 − p) < 1 as poorly sampled. Annotate incomplete capture, unmatched exits and event loss. Never claim that thresholded records alone represent all calls.
+3. **Diagnosis.** Start by ranking measured phases. If a phase exceeds half of a call's duration, describe its dominance. Otherwise report mixed or insufficient evidence. For blocked fsync suggest investigating storage synchronization. For runnable delay suggest checking contention. These are hypotheses. Evidence entries are JSON pointers into a logical object with metadata, samples and events in file order. Array indices start at zero. Resolve each pointer before display.
+4. **AI, optional.** Only on explicit user action, send selected, redacted measurements with original evidence paths, local findings and limitations. Exclude secrets, paths, identifiers and raw payloads. Validate against the analysis definition, verify evidence against the selected paths, label as AI and cache separately. Treat text as untrusted. AI cannot change measurements, local findings or regression verdicts. Offline replay must work.
+5. **Comparisons.** An exploratory A/B can show a difference after changing one variable. For a regression verdict, require three or more independent runs per side. Match environment, kernel, workload, role, input_id, launch_delay_ns, IPC, observer mode and capture threshold. Hold revision fixed within each side. Missing controls, incomplete coverage, relevant loss, bounded-only metrics or zero baseline give `inconclusive` first. Otherwise compare medians for lower-is-better metrics. Delta percent = 100 × (candidate / baseline − 1). Fail only when the unrounded delta exceeds the limit. Use null for undefined values and give reasons. Planned exit codes are 0 pass, 1 regression, 2 inconclusive or invalid.
+
+## Integration test
+
+Run `python3 docs/validate.py` from the repository root with Python packages `jsonschema>=4` and `jsonpointer` installed. With no arguments it checks both fixtures and the example comparison structure. Pass finalized recording directories or seven-field grading files as arguments to check saved data. For example, `python3 docs/validate.py results/*.json` checks each grading file after collection. It cannot prove a process was actually observed or that all 18 combinations exist.
+
+Both synthetic examples contain five calls, the same coarse histogram and one 12 ms fsync spanning the 1 s mark. Its largest phase changes from 11 ms blocked to 11 ms runnable. At a 100 µs budget each has one violation with 11.9 ms excess. The p99 is exactly 12 ms but poorly sampled. The comparison must be inconclusive.

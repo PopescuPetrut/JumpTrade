@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "run_id": "demo-runnable",
+  "source": "local",
+  "summary": "One call exceeded 100 microseconds. Its largest phase was runnable.",
+  "findings": [
+    {
+      "title": "Ready and waiting for CPU",
+      "severity": "warning",
+      "evidence": [
+        "/events/0/duration_ns",
+        "/events/0/phases/runnable_ns"
+      ],
+      "explanation": "The thread spent 11 of 12 ms runnable.",
+      "alternatives": [
+        "Competing runnable threads",
+        "Restricted CPU affinity"
+      ],
+      "next_experiment": "Repeat with competing CPU load removed."
+    }
+  ],
+  "limitations": [
+    "Synthetic data with only five calls."
+  ]
+}

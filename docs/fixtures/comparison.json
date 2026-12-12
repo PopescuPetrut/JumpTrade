@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "baseline": [
+    "demo-blocked"
+  ],
+  "candidate": [
+    "demo-runnable"
+  ],
+  "metric": "max_syscall_ns",
+  "unit": "ns",
+  "limit_percent": 10,
+  "baseline_median": 12000000,
+  "candidate_median": 12000000,
+  "delta_percent": 0,
+  "verdict": "inconclusive",
+  "reasons": [
+    "One synthetic run per side. No repeated measurements."
+  ]
+}

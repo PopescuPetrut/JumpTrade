@@ -1,0 +1,1 @@
+{"schema_version":1,"run_id":"demo-blocked","event":"slow_syscall","id":1,"pid":4201,"tid":4201,"syscall":"fsync","start_ns":995000000,"duration_ns":12000000,"ret":0,"phases":{"running_ns":500000,"blocked_ns":11000000,"runnable_ns":500000,"unknown_ns":0},"context_switches":1}
