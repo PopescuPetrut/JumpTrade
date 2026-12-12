@@ -11,7 +11,7 @@ cd "$root"
 workloads=("${@:-market-data cpu-intensive io-intensive}")
 read -r -a workloads <<<"${workloads[*]}"
 stamp=$(date +%Y%m%d-%H%M%S)
-results=$(python3 -c 'from scripts.run_workload import output_root; print(output_root().name)')
+results=$(python3 -c 'from scripts.run_workload import output_root; print(output_root())')
 out="$results/campaign/$stamp"
 mkdir -p "$results/campaign"
 mkdir "$out"
@@ -25,6 +25,12 @@ provenance() {
 }
 provenance start >"$out/provenance.txt"
 
+validate=1
+if ! python3 -c 'import jsonschema, jsonpointer' 2>/dev/null; then
+	validate=0
+	echo "Schema and campaign validation unavailable. Install python3-jsonschema and python3-jsonpointer to enable them."
+fi
+
 bazel build //... >/dev/null
 sudo -v
 python3 -B scripts/smoke_observer.py
@@ -32,6 +38,9 @@ python3 -B scripts/smoke_observer.py
 run() {
 	printf '\n### %s %s %s\n' "$1" "$2" "$3"
 	bash run.sh "$1" "$2" "$3" --campaign-dir "$out"
+	if ((validate)); then
+		python3 -B docs/validate.py "$results/$1-$2-$3.json"
+	fi
 	sudo -v
 }
 
@@ -49,6 +58,10 @@ for workload in "${workloads[@]}"; do
 done
 
 provenance end >>"$out/provenance.txt"
-python3 -B scripts/campaign_check.py --strict --manifest "$out/runs.jsonl" \
-    --iovec --workloads "${workloads[@]}"
+if ((validate)); then
+	python3 -B scripts/campaign_check.py --strict --manifest "$out/runs.jsonl" \
+	    --iovec --workloads "${workloads[@]}"
+else
+	echo "Campaign captured without schema or manifest validation."
+fi
 echo "Campaign log: $out"

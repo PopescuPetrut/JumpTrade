@@ -24,14 +24,14 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.sched_check import OBSERVER, ROOT, load, record  # noqa: E402
+from scripts.sched_check import CHECK_RESULTS, OBSERVER, ROOT, load, record  # noqa: E402
 
 ANON, FILE, BUFFER = 20000, 1000, 256
 SHELL_SLACK = 500  # minor faults of /bin/sh before it execs the probe
 
 
 def check_faults(sudo):
-    work = Path(tempfile.mkdtemp(prefix="faults-", dir=ROOT / "results" / "checks"))
+    work = Path(tempfile.mkdtemp(prefix="faults-", dir=CHECK_RESULTS / "checks"))
     recording = record("faults", sudo, [str(work)])
     print(f"  recording: {recording.relative_to(ROOT)}")
     valid = subprocess.run([sys.executable, "-B", str(ROOT / "docs/validate.py"), "--strict",
@@ -72,7 +72,7 @@ def check_faults(sudo):
 
 
 def check_options(sudo):
-    out = ROOT / "results" / "checks" / f"options-{os.getpid()}.jsonl"
+    out = CHECK_RESULTS / "checks" / f"options-{os.getpid()}.jsonl"
     target = subprocess.Popen(["sleep", "4"])
     try:
         began = time.monotonic()
@@ -104,7 +104,7 @@ def check_options(sudo):
 def main():
     subprocess.run(["bazel", "build", "//observer:observer", "//schedprobe:probe"],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-    (ROOT / "results" / "checks").mkdir(parents=True, exist_ok=True)
+    (CHECK_RESULTS / "checks").mkdir(parents=True, exist_ok=True)
     sudo = []
     if os.geteuid() != 0:
         subprocess.run(["sudo", "-v"], check=True)

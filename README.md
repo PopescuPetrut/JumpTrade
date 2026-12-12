@@ -33,6 +33,24 @@ To **capture a new program**, follow the [eBPF setup](#building-and-running) and
 
 [Report and design](REPORT.md) · [Analysis and UI](docs/README.md) · [Recording contract](docs/recording-schema.md)
 
+### Run the full comparison
+
+With Bazel installed, use the following commands to compare fresh measurements with the submitted results.
+
+```console
+./run_all            # everything: check tools, build, unit test, all 3 workloads x 3 IPC x producer/consumer
+                     # + net-iovec (20 runs, ~7 min on an SSD), verdict table, web + terminal interfaces
+./run_all --no-cpu   # everything except cpu-intensive (its shm runs take ~100 s each), ~3 min
+./run_all --quick    # market-data only, ~1 min
+./run_all --no-ui    # stop after the verdict table
+```
+
+`./run_all` checks the machine, builds the project, runs the scheduler test and requests sudo for the observer. It writes to `run_all-results/` and prints a verdict for each run beside the figures in `results/`. Each invocation replaces the previous `run_all-results/`. Use `--no-ui` to stop at the table.
+
+The web dashboard runs in this terminal. The replay opens in a new terminal window or a tmux pane when available. On a headless machine, use the printed URL and replay command. **Ctrl+C** stops the web server. The dashboards use the same Python environment as `bash run.sh`.
+
+For the strict campaign with archived I/O logs and a manifest of run IDs, install `python3-jsonschema` and `python3-jsonpointer`, then use `./build_and_run.sh`. With either dependency missing, the script reports that it skipped validation.
+
 ## Objectives
 
 * Learn how a process interacts with the kernel: system calls, scheduling, memory.
@@ -177,7 +195,7 @@ For live measurements on a fresh VM, install the eBPF toolchain once. The full c
 
    ```console
    sudo apt update
-   sudo apt install -y build-essential clang llvm libbpf-dev bpftool
+   sudo apt install -y build-essential clang llvm libbpf-dev bpftool python3-jsonschema python3-jsonpointer
    ```
 
    `clang` compiles the kernel side to BPF bytecode, `bpftool` generates `vmlinux.h` and the skeleton headers, and `libbpf-dev` provides the library the user side links against.

@@ -14,6 +14,8 @@ The script compiles the observer and workloads on the machine running the test. 
 
 The ZIP preserves all measurement artifacts in `results/`, including diagnostic runs and unsuccessful attempts. The web overview links each grading file to its matching completed recording. Fresh captures go to `run-results/`. Verify the submitted files with `sha256sum --quiet -c results.sha256`.
 
+**For a full comparison**, run `./run_all` with Bazel installed. It checks prerequisites, builds, runs the scheduler test, then measures all 20 configurations in about seven minutes on an SSD. Its table compares each new run with the submitted one. The dashboards open on those fresh runs. Choose `--quick` for six market-data runs, `--no-cpu` for 14 runs or `--no-ui` to stop after the table. Measurements go to `run_all-results/`.
+
 ## What we built
 
 We built a C/eBPF/libbpf observer that attaches to one process and reports, every second, what that process asks of the kernel. It counts system calls, their duration histogram and errors (the required part, TODO 1–6). On request it also reports, per interval:
@@ -22,20 +24,20 @@ We built a C/eBPF/libbpf observer that attaches to one process and reports, ever
 - **where the time went**: running on a CPU, waiting for a CPU, or blocked;
 - page faults.
 
-The tables cover all 18 required configurations and two additional TCP runs. [Measurement setup](#setup-and-caveats) identifies the kernel and revision behind each group. The [reproduction commands](#reproducing-everything) explain how to repeat the checks.
+The tables cover all 18 required configurations and two additional TCP runs. [Measurement setup](#setup-and-caveats) identifies the kernel and revision behind each group. The [reproduction commands](#how-to-run) explain how to repeat the checks.
 
-## How we designed PULSE and used AI
+## How we designed PULSE and used AI (LLMs)
 
 The two of us made the architecture decisions, divided the work and coordinated integration. One of us focused on the C/eBPF collector and experiments, the other on analysis and the terminal and web interfaces. We agreed on a JSON recording format early so we could develop both sides in parallel and check them against the same examples.
 
 Our starting question was what an engineer could learn from a 12 ms system call. The histogram shows how often a delay occurs. To tell whether the thread was blocked, waiting for CPU time or running in the kernel, we needed scheduler data for that individual call. We kept the seven required grading fields intact and stored the additional evidence separately. A shared analysis library lets both dashboards replay the same measurements.
 
-We used OpenAI Codex as our main implementation assistant. We discussed design options with it, chose the approach and gave it specific tasks against the agreed interfaces. Codex helped implement the collector and dashboards, write tests, interpret verifier errors and edit this report. We ran the workloads, reviewed the evidence and decided which changes to keep. Two checks shaped the implementation.
+We used OpenAI Codex and Anthropic Claude Code. We first asked the assistants to explain the starter code, tracepoints and design tradeoffs. We decided how to key the maps, where to set time zero and which bonus features to prioritize. The assistants implemented code against our interfaces, drafted tests, interpreted verifier errors and helped edit the report. A written handoff recorded which checks still needed a live kernel when we switched machines. We ran the workloads, reviewed the evidence and decided which changes to keep. Two checks shaped the implementation.
 
 - **Short workloads.** A nearly empty trace could mean the observer attached too late or that the program mostly used shared memory. We made the target wait until the observer confirmed attachment, then checked launch coverage and compared the calls against `strace`. Shared-memory loads and stores still produce no syscall event. This distinction matters for Q2.
 - **Thread exits.** The [first stress run](results/bonus/threads/threads-check-3f09f295/samples.jsonl) reported 18,000 unmatched exits for 18,000 new threads. We checked the two returns from a successful clone and narrowed the exception to the new worker’s zero return without a matching entry. The [repeat run](results/bonus/threads/threads-check-d24fef1c/samples.jsonl) kept all 18,000 parent calls and reduced unmatched exits to zero. Checking both counts guarded against hiding legitimate calls.
 
-The dashboard derives its findings locally from measured values and links them to the recording. It works without an LLM service. A suggested cause still needs a follow-up experiment.
+We also checked the assistants’ suggestions against the evidence. A draft included an example PID and timestamp that did not match the saved run, so we used the actual output line. We replaced heartbeat-shaped plots with linear charts and measured the prefilter before reporting its effect in B6. We chose local diagnostic rules so readers can follow each finding back to a measurement. A suggested cause still needs a follow-up experiment.
 
 ## Results at a glance
 
@@ -46,17 +48,44 @@ The dashboard derives its findings locally from measured values and links them t
 - **Q3.** About 33.2% of I/O consumer calls take 1–10 ms. In the TCP consumer, 9,993 of those 9,994 calls are `fsync`. CPU-intensive consumers have 77–99.8% of calls under 10 µs.
 - **Scheduler probe.** The original 2.5 s sleep spent 2500.105 ms blocked. The original contention check included a 100 ms warm-up. The revised check reports the 100 timed sleeps separately.
 - **Page faults match the kernel's own counters.** The observer counted **1,001 major** faults, and the process's own `getrusage()` reported 1,001.
-- **Historical overhead.** Before the TGID prefilter and interval changes, the median added cost per `getpid` was 392 ns in basic mode and 430 ns in full mode. The current collector needs a new benchmark.
+- **Observer overhead.** On revision `1d23145`, the median added cost per `getpid` was 398 ns in basic mode and 439 ns in full mode. The TGID prefilter reduced the measured cost for other processes from 205 ns to 136 ns per call (34%). The interval accounting changed later.
 
 ## Grading map
 
 | Part (points) | What we deliver | Where | Evidence |
 |---|---|---|---|
 | Syscall observer, TODO 1–6 (50) | Duration buckets, per-thread entry timestamps, histogram and errors, cleanup on thread exit, per-CPU map summing and interval deltas | `observer/observer.bpf.c`, `observer/main.c` | [The observer](#the-observer-todo-16) · [Why the numbers can be trusted](#why-the-numbers-can-be-trusted) |
-| Results | 18 grading files from `run.sh` + 2 extra (`net-iovec`) | `results/*.json` | `scripts/campaign_check.py` matches each file to a complete recording |
+| Results | 18 grading files from `run.sh` + 2 runs of the starter's `net-iovec` variant | `results/*.json` | `scripts/campaign_check.py` matches each file to a complete recording |
 | Analysis, `REPORT.md` (30) | Q1, Q2, Q3 answered with measured numbers and the mechanism behind them | [Q1](#q1-which-ipc-mechanism-makes-the-most-system-calls-and-why) · [Q2](#q2-why-does-shm-behave-differently-from-the-sockets) · [Q3](#q3-how-does-the-histogram-change-between-cpu-intensive-and-io-intensive) | Tables generated by `scripts/report_tables.py` |
+| Submission | Code, this report, results kept apart from `run.sh` output, and a script that compiles and runs everything | [Submission layout](#submission-layout) | `python3 scripts/package.py` and `make zip` |
 | Code quality (10) | Small single-purpose modules, a rootless unit test of the BPF logic, a schema and validator for every output, Python regression tests | [Code quality](#code-quality) | `bazel test //observer:sched_test`, `uv run pytest` |
 | Bonus (up to 30) | 12 items from the official list implemented and verified, 1 partly, plus 2 experiments that explain slowdowns with kernel metrics | [Bonus coverage](#bonus-coverage) | One verification per feature, below |
+
+## Submission layout
+
+**Where to start reading.** The kernel hooks and maps are in `observer/observer.bpf.c`. The user-space loop in `observer/main.c` reads closed counter banks and computes interval deltas. The Python runner in `scripts/run_workload.py` uses `pulse/build.py` and `pulse/stream.py` for compilation and capture. The dashboard libraries are optional for a named workload.
+
+**How to run.** From the archive root, use `bash run.sh` for an interactive capture or `./run_all` for the whole matrix. Neither requires Git. Without a checkout the runner uses the archive’s `REVISION` file when present and otherwise fingerprints the sources. See [How to run](#how-to-run).
+
+```console
+./build_and_run.sh                       # build, unit test, all 18 runs + net-iovec (asks for sudo once)
+./run.sh market-data shm consumer        # or a single run, as in the assignment
+```
+
+| Path in the archive | Contents |
+|---|---|
+| `REPORT.md` | This report |
+| `observer/` | The observer: `observer.bpf.c` (kernel side), `main.c` (options, loop, output), `detail.c`, `sched.c`, `sched_account.h`, `sched_test.c` |
+| `run.sh`, `start.py` | A quick capture and both dashboards, saved replay, or a named workload |
+| `run_all` | Machine checks, compilation, tests, fresh runs and side-by-side verdicts under `run_all-results/` |
+| `build_and_run.sh` | Full campaign with per-run logs and manifest validation when schema dependencies are installed |
+| `results/` | 18 required grading files, two `net-iovec` runs, recordings, bonus evidence, campaign logs and `report-tables.md` |
+| `results.sha256` | Checksums of the submitted files. The packaged runners detect this file and send new measurements to a separate directory. |
+| `scripts/` | The runner, campaign, live checks and report-table generator |
+| `pulse/`, `tests/` | Analysis tools, launchers, dashboards and regression tests |
+| `calibration/`, `schedprobe/` | Test programs with known behaviour, used by the checks |
+| `docs/` | Recording schema and validator, tool documentation |
+| `Makefile` | `make build`, `make test`, `make run`, `make zip` (committed source archive) |
 
 ## The observer (TODO 1–6)
 
@@ -78,7 +107,7 @@ The dashboard derives its findings locally from measured values and links them t
 | 1. duration → bucket | `duration_bucket()`: `<10us`, `<100us`, `<1ms`, `<10ms`, `>=10ms` in ns | The calibration table shows the measured counts and deviations near bucket boundaries |
 | 2. entry timestamp | `bpf_ktime_get_ns()` stored in the `syscall_start` hash, keyed by TGID+TID (64 bit) | The key is per **thread** and the map is shared by all CPUs, so a thread that leaves on another CPU still finds its start. If the map is full, `start_failures` is incremented instead of silently losing the call |
 | 3. exit → duration, histogram, errors | Look up and delete the start, add to the bucket, count `ret < 0` as an error. Missing entries increment `unmatched_exits` except for the initial exec return and a new worker’s zero-return `clone` or `clone3` | 1,000/1,000 calibration errors were reported. The single unmatched exit in calibration is in the first sample, consistent with a call that was already running when the observer attached |
-| 4. thread exit cleanup | `sched_process_exit` deletes the thread's pending start (and its scheduler and fault state) | The cleanup probe checks 18,000 successful parent clone calls against a 16,384-entry map |
+| 4. thread exit cleanup | `sched_process_exit` deletes the thread's pending start (and its scheduler and fault state) | Each worker ends in a non-returning `exit()`. Both versions handled 18,000 threads with a 16,384-entry map and zero start failures |
 | 5. sample difference | Two cumulative banks per CPU alternate on monotonic deadlines. The reader adds their latest closed snapshots and subtracts the previous total. | An exit at the cutoff belongs to the closing interval. Later exits go to the other bank. |
 | 6. per-CPU sum | Each writer increments a per-CPU guard before taking its timestamp and decrements it on completion. | After the cutoff, the reader waits for every CPU to finish outstanding updates and copies the closed bank again. |
 
@@ -100,7 +129,8 @@ Each layer was checked against an independent reference, not only against itself
 | Check | Reference | Result |
 |---|---|---|
 | Histogram and errors (`calibration/`, `results/calib.json`) | A workload that makes a known number of calls per second: 10,000 `getpid`, 1,000 failing `openat`, sleeps of 50 µs, 300 µs and 3 ms, and one long sleep | Per second, expected vs measured: `<10us` 11,000 vs **10,998**, `<100us` 100 vs 102, `<1ms` 50 vs **50**, `<10ms` 20 vs **20**, `>=10ms` 1 vs **1**, errors 1,000 vs **1,000** |
-| Syscall sequence (`scripts/compare_strace.py`) | `strace` on the market-data shm consumer | All 39 comparable calls matched in order and errno. The script also rejected a missing call, a changed errno and a truncated trace |
+| Syscall sequence (`scripts/correctness_check.py strace`) | The same binary under `strace -qq` | **39 of 39** calls identical in order, name and errno, including the two expected failures (`access` of `/etc/ld.so.preload`: `ENOENT`; `ioctl` on stdout redirected to `/dev/null`: `ENOTTY`). The side-by-side list is in `results/bonus/strace/comparison.txt`. `compare_strace.py` also rejects a missing call, a changed errno and a truncated trace |
+| Thread cleanup on the laptop, revision `9be44f8` | [18,000 threads](results/bonus/threads/threads-check-e8207140/metadata.json) against maps of 16,384 entries | All 46 samples had scheduler and per-syscall data. The older collector counted one unmatched child return per thread and zero start failures. |
 | Scheduler phases (`scripts/sched_check.py`) | A probe with known behaviour | A 2.5 s sleep was 2500.105 ms blocked. Compute was 99.95% CPU. The original contention measurement was 67.8% runnable including warm-up |
 | Thread cleanup (`scripts/correctness_check.py threads`, WSL2) | Create and join 18,000 workers sequentially with a 16,384-entry start map | The revised observer captured all 18,000 parent `clone3` calls and 18,001 `getpid` calls including the banner. Zero unmatched exits or start failures. All 50 samples included scheduler totals. |
 | Scheduler logic, rootless (`bazel test //observer:sched_test`) | 12 hand-computed transition cases, using the same header as the BPF program | PASSED |
@@ -118,7 +148,10 @@ Each layer was checked against an independent reference, not only against itself
 
 The setup has these properties:
 
-- **Hardware.** Each workload’s IPC variants ran on the same machine. Absolute timings can differ on the course VM, especially for `fsync`.
+- **Hardware.** Neither machine is the course VM, and absolute times depend on the hardware, especially for `fsync`.
+  - Comparisons between IPC mechanisms (Q1, Q2, E1) are made within one workload, so on one machine.
+  - **Q3 compares cpu-intensive (laptop) with io-intensive (`racheta`, WSL2), so it crosses machines.** Its conclusions rest on counts, bucket shares and the blocked share of the lifetime, which follow from what the programs do. The absolute `fsync` times do not carry over: the same consumer took 20.5 s on `racheta` and 65.3 s on the laptop's NVMe (Q3).
+- **Code revision.** The current collector adds page faults, command-line options and a TGID prefilter. It also changes interval boundaries and the handling of child returns from clone. The seven grading fields retain the same format. `./build_and_run.sh` collects a new campaign with the current code.
 - **Collector.** Every run used the observer in full mode (threshold 100 µs), launched by `run.sh`.
 - **Launch.** The target starts stopped, the observer attaches, and the program then `exec`s. The exec is time zero, so nothing is missed at startup.
 - **Separate executions.** The producer and consumer of a pair were measured in **separate** executions. Their timelines are not joined.
@@ -159,7 +192,7 @@ Lifetime is measured from exec to exit. Inputs: market-data has 100 updates, cpu
 | *io-intensive* | *net-iovec* | *producer* | *0.51 s* | *292* | *writev 157*, write 66, read 26 |
 | *io-intensive* | *net-iovec* | *consumer* | *20.7 s* | *20,266* | *write 10,066, fsync 10,001, readv 161* |
 
-The last two rows are the extra `net-iovec` variant from bonus experiment A.
+The last two rows are the starter's `net-iovec` variant (`io-intensive/net-sock-iovec`), used in experiment E1.
 
 ## Q1. Which IPC mechanism makes the most system calls, and why?
 
@@ -196,6 +229,11 @@ The last two rows are the extra `net-iovec` variant from bonus experiment A.
   - the producer is **blocked for 19.26 s of its 19.9 s** lifetime.
 
   Shared memory avoids the kernel for the *data*. It does not avoid it for the *waiting*.
+- **Sockets wait too, but the kernel's buffers decide when.** With the same slow consumer, the io-intensive producers behave differently by transport:
+  - **UNIX.** The producer lives **19.4 s** and is blocked for **19.37 s**. It has **48 calls ≥ 10 ms**: 47 `sendto` and one `accept`. Its 10,000 `sendto` calls take **18.9 s** in total, so it blocks on back-pressure, sending only as fast as the consumer can `fsync`.
+  - **TCP.** The same 10,000 `sendto` calls take **0.03 s**, with a single call ≥ 10 ms (the `accept`). The producer exits after **0.56 s**.
+
+  The likely reason is the kernel's send-buffer accounting. A UNIX stream socket charges each queued message with its buffer overhead, so a few hundred small messages fill the send buffer. TCP coalesces small writes into segments, and 10,000 short updates fit in its buffers. This explanation is not measured directly; the measured part is where each producer waits and for how long.
 - **Without contention there is no kernel wait at all.** The cpu-intensive shm consumer polls the shared counters:
   - 39 syscalls in 101.7 s;
   - 100% CPU;
@@ -247,8 +285,8 @@ Status of every item in the official bonus list. "Done" means implemented, verif
 | Top N slowest syscalls | Partly: the slowest calls above the threshold, over a whole run or a chosen window (`pulse summary`, TUI, web), not a fixed per-interval list from the observer | B5 |
 | Command-line options: interval, output file, duration | Done | [B4](#b4-observer-command-line-options) |
 | Script that plots the results | Done: a web UI and a terminal UI over the recordings; the CLI and terminal UI also read the `results/*.json` grading files directly | B5 |
-| Comparison with an existing tool (`strace`) | Done, as a coverage check | [Why the numbers can be trusted](#why-the-numbers-can-be-trusted) |
-| Measure the overhead of the observer itself | Done: per syscall, on the target and on unobserved processes | [B6](#b6-overhead-of-the-observer) |
+| Comparison with an existing tool (`strace`) | Done: 39 of 39 calls identical in order and errno, evidence in `results/bonus/strace/` | [Why the numbers can be trusted](#why-the-numbers-can-be-trusted) |
+| Measure the overhead of the observer itself | Done: per syscall, on the target, on unobserved processes and per ring-buffer event; it led to a 34% reduction for unobserved processes | [B6](#b6-overhead-of-the-observer-and-a-measured-improvement) |
 | RSS, per-file I/O, block I/O latency, thread lifecycle events, stack traces, several processes, log levels, application-level metrics | Not attempted | n/a |
 
 ## Bonus features
@@ -290,7 +328,7 @@ In one second, 527 `fsync` calls took 0.95 s of syscall time and the process was
 
 **What it does.** Full-mode samples can include `syscalls` (count, errors, total and max time per name) and `duration_bins` (power-of-two bins). Every call ≥ `--threshold-ns` is sent through the ring buffer as a `slow_syscall` event with tid, return value and phases.
 - `eligible_events` and `dropped_events` disclose any loss; there was none in all 20 runs.
-- Checked against `strace` and against a calibration workload with known syscalls (`calibration/`): 10,998 of 11,000 expected calls landed in the right bucket, and 1,000 of 1,000 errors were reported.
+- Checked against `strace` (39 of 39 calls identical) and against a calibration workload with known syscalls (`calibration/`): 10,998 of 11,000 expected calls landed in the right bucket, and 1,000 of 1,000 errors were reported.
 
 **Example:**
 ```json
@@ -375,41 +413,60 @@ The launcher profiles a single process and its threads with standard input close
 
   Every number comes from the same `pulse.core` code as the CLI, so the views cannot disagree. It uses only the Python standard library and plain SVG, without a CDN.
 
-### B6. Overhead of the observer
+### B6. Overhead of the observer, and a measured improvement
 
-**What it measures.** How much slower a process gets because it is being observed. It also measures how much slower **other** processes get, because the syscall tracepoints are global.
+**What it measures.** How much slower a process gets because it is being observed. It also measures how much slower **other** processes get, because the syscall tracepoints are global, and what a ring-buffer event costs.
 
-**Historical measurement.** The [saved benchmark](results/bonus/overhead-before-prefilter.json) used kernel 7.0.0-44 and revision `b91e3cc`. It predates both the TGID prefilter and the new interval accounting. The current `scripts/overhead_check.py` adds a fifth configuration, `full-every`, with threshold zero.
+**Measurement scope.** The two benchmarks used kernel 7.0.0-44 on the laptop. Both predate the change to interval accounting. Run `python3 scripts/overhead_check.py` for a current measurement.
+
 - **Workload.** A probe makes 3,000,000 empty syscalls (`getpid`) and times them with the vDSO clock, which is not a syscall. An empty syscall is the worst case: everything the observer adds is visible.
-- **Rounds.** Four configurations run **interleaved** (none, basic, full, full-other, then again), 5 rounds each, so drift in machine state affects all of them alike.
+- **Rounds.** All configurations run **interleaved** (none, basic, full, …, then again), 5 rounds each, so drift in machine state affects all of them alike.
 - **Output.** Observer output goes to `/dev/null` through `--output`, so terminal speed is not measured.
+
+Results after the prefilter (`results/bonus/overhead.json`, revision `1d23145`):
 
 | configuration | median ns/call | 5 runs (min..max) | added per syscall | slowdown of an empty syscall |
 |---|---:|---|---:|---:|
-| no observer | 475.1 | 472.9..475.5 | n/a | 1.00× |
-| observer, basic mode (TODO 1–6), on the probe | 867.1 | 864.6..871.3 | **+392 ns** | 1.83× |
-| observer, full mode (threshold 100 µs, as in the campaign), on the probe | 905.4 | 901.4..907.8 | **+430 ns** | 1.91× |
-| observer, full mode, on **another** idle process | 680.3 | 676.6..685.4 | **+205 ns** | 1.43× |
+| no observer | 475.8 | 471.0..480.9 | n/a | 1.00× |
+| observer, basic mode (TODO 1–6), on the probe | 873.9 | 872.7..891.0 | **+398 ns** | 1.84× |
+| observer, full mode (threshold 100 µs, as in the campaign), on the probe | 914.4 | 908.0..923.8 | **+439 ns** | 1.92× |
+| observer, full mode, threshold 0: **every call is also a ring-buffer event** | 1134.7 | 1130.5..1139.3 | **+659 ns** | 2.38× |
+| observer, full mode, on **another** idle process | 611.7 | 610.0..614.7 | **+136 ns** | 1.29× |
 
-The runs of one configuration differ by less than 1.5%, while the configurations differ by 40–90%, so the differences are not noise.
+The runs of one configuration differ by about 2%, while the configurations differ by 29–138%, so the differences are not noise.
 
 **What it shows.**
-- **Other processes paid +205 ns per syscall** in this run. The older syscall hooks checked the PID namespace on every call. The current version first checks the kernel TGID once it is known.
-- The difference between the basic target and full other-process medians was 187 ns. These configurations change both the target and the mode, so the difference cannot isolate hash operations.
-- The historical full-mode median was 38 ns above basic on the observed process. Slow-event emission was rare for this workload.
+- **Every process pays something.** `raw_syscalls/sys_enter` and `sys_exit` fire for every process on the machine, and our program has to run each time to reject the ones it does not observe.
+- The basic target and full other-process medians differ by 262 ns. Changing both target and mode makes it impossible to isolate the hash operations by subtraction.
+- **Full mode adds 41 ns per call** over basic: the per-syscall statistics and the duration bins.
+- **A slow-call event costs ~220 ns** (full-every − full). In the campaign, events are emitted only for calls ≥ 100 µs, which take far longer than 220 ns themselves.
 
-**Estimated effect on the graded workloads.** Added time = syscalls per second × 430 ns (full mode). This rests on two assumptions:
-- every syscall pays what an empty one pays, and the extra cost of emitting slow-call events is not included;
+**The improvement we made from this measurement.** The first measurement (`results/bonus/overhead-before-prefilter.json`, revision `b91e3cc`) showed that an **unobserved** process paid **+205 ns** per syscall. The cause was that every syscall of every process went through `bpf_get_ns_current_pid_tgid`, the PID-namespace lookup, before being rejected.
+
+We added a pre-filter (`other_process()` in `observer.bpf.c`). Once the target's kernel TGID is known (at `exec`, or from its first syscall in attach mode), any other process is rejected with one cheap `bpf_get_current_pid_tgid()` comparison. The page-fault hooks use the same filter.
+
+| cost per syscall | before (`b91e3cc`) | after (`1d23145`) |
+|---|---:|---:|
+| unobserved process | +205 ns | **+136 ns (−34%)** |
+| observed process, basic | +392 ns | +398 ns (unchanged within noise, as expected) |
+| observed process, full | +430 ns | +439 ns (unchanged within noise) |
+
+The remaining 136 ns includes tracepoint entry, BPF execution and the filter itself.
+
+After the change, `sched_check` and `fault_check` were run again and passed with the same numbers as before: 2500.253 ms blocked, 73.7% runnable, and 1,001 major faults against `getrusage`'s 1,001. `correctness_check` was first run on this version too.
+
+**Estimated effect on the graded workloads.** Added time = syscalls per second × 439 ns (full mode). This rests on two assumptions:
+- every syscall pays what an empty one pays;
 - the per-call cost measured on the laptop also holds on `racheta`, where the io-intensive runs were recorded.
 
 | process | approximate rate or volume | added time | share of runtime |
 |---|---:|---:|---:|
-| io-intensive net producer (busiest graded process: 10,135 calls in 0.56 s) | 18,171 /s | 7.8 ms per s | **≈ 0.8%** |
-| io-intensive consumers (net, unix, shm) | ≤ 1,617 /s | ≤ 0.70 ms per s | **< 0.1%** |
-| cpu-intensive net producer | 10,042 calls | ≈ 4.3 ms over 11.7 s | ≈ 0.04% |
-| market-data shm consumer | 39 calls | ≈ 16.8 µs over 435 µs | ≈ 3.9% |
+| io-intensive net producer (10,135 calls in 0.56 s) | 18,171 /s | 8.0 ms per s | **≈ 0.8%** |
+| io-intensive consumers (net, unix, shm) | ≤ 1,617 /s | ≤ 0.71 ms per s | **< 0.1%** |
+| cpu-intensive net producer | 10,042 calls | ≈ 4.4 ms over 11.7 s | ≈ 0.04% |
+| market-data shm consumer | 39 calls | ≈ 17.1 µs over 435 µs | ≈ 3.9% |
 
-These estimates describe a hypothetical syscall-only cost. The benchmark does not establish an end-to-end overhead bound for any graded run. Repeat the interleaved benchmark on the submission revision and machine before quoting a current cost.
+The I/O TCP consumer emitted 10,118 events. At 220 ns per event, those would add roughly 2.2 ms over 19.8 s. The short shared-memory consumer shows why even a few calls can matter. These are illustrative estimates of syscall cost. The benchmark cannot establish an end-to-end overhead bound for any graded run.
 
 ### E1. Experiment: TCP batching (`net` vs `net-iovec`, io-intensive)
 
@@ -459,39 +516,91 @@ The slowest `accept` of the market-data TCP producer is event #1 in `market-data
 - **Tests.**
   - Python regression tests (`uv run pytest`), covering parsing, statistics, diagnosis, CLI, TUI and web;
   - `sched_test`, with 12 cases;
-  - live checks: `sched_check.py`, `fault_check.py`, `calibration/check.py`, `compare_strace.py`.
+  - live checks: `sched_check.py`, `fault_check.py`, `correctness_check.py` (strace, thread cleanup), `overhead_check.py` and `calibration/check.py`. `scripts/live_checks.sh` runs them all and keeps the log.
 - **Assignment restrictions respected.**
   - The observer is C + eBPF + libbpf.
   - No metric is read from `/proc`.
   - The workloads are unchanged since the starter import (`git log 59f982d..HEAD -- market-data cpu-intensive io-intensive` is empty).
 
-## Reproducing everything
+## How to run
 
+All commands run from the repository root, or from the archive root, which works the same without `.git`. Anything that loads the observer needs root: the scripts call `sudo` themselves and ask for the password once.
+
+**1. Prerequisites** (Ubuntu, as in the assignment):
 ```console
-# observer, unit test of the BPF accounting logic
-bazel build //...
-bazel test //observer:sched_test
+sudo apt install -y build-essential clang llvm libbpf-dev bpftool python3-jsonschema python3-jsonpointer
+# Bazel via Bazelisk, see README.md "Setup"
+ls /sys/kernel/btf/vmlinux        # the kernel must expose BTF
+```
 
-# One required run. In the ZIP the output is run-results/market-data-shm-consumer.json.
-bash run.sh market-data shm consumer
+**2. Build and test, without root:**
+```console
+bazel build //...                       # observer, workloads, test programs
+bazel test //observer:sched_test        # the BPF phase accounting, as a normal C test
+```
 
-# verify committed results and regenerate every table in this report
-python3 -B scripts/campaign_check.py --iovec
-python3 -B scripts/report_tables.py            # prints the tables to stdout
+**3. One run, as in the assignment:**
+```console
+./run.sh market-data shm consumer
+./run.sh io-intensive net producer      # role: consumer (default) or producer
+./run.sh cpu-intensive unix consumer --basic   # only the 7 required fields, no extra hooks
+```
+Named runs print their paths. In a checkout they write to `results/`. In either packaged ZIP they write to `run-results/`.
 
-# checks against independent references (need sudo)
+**4. Everything at once:**
+```console
+./run_all                               # evaluator path: check, build, test, all 20 runs, verdict table, interfaces (~7 min)
+./run_all --no-cpu                      # the same without cpu-intensive (14 runs, ~3 min)
+./run_all --quick                       # the same, market-data only (~1 min)
+./build_and_run.sh                      # build, unit test, all 18 runs + net-iovec, then campaign_check
+./build_and_run.sh market-data          # one workload only
+```
+Expect a few minutes: io-intensive takes about 20 s per run on an SSD, and much longer on a rotating disk (see Q3). The campaign script keeps logs, a manifest and provenance under `run-results/campaign/<time>/` in the packaged ZIP.
+
+**5. The observer by hand,** attached to any process:
+```console
+sudo bazel-bin/observer/observer <PID>                                     # one JSON line per second, Ctrl-C to stop
+sudo bazel-bin/observer/observer <PID> --interval-ms 250 --duration-s 10 --output out.jsonl
+bazel-bin/observer/observer --help
+```
+
+**6. Check the results.** These scripts check the committed files and need no root:
+```console
+python3 -B scripts/campaign_check.py --iovec  # every results/*.json matches one complete recording
+python3 -B docs/validate.py results/recordings/<run>
+python3 -B scripts/report_tables.py     # regenerates every table in this report
 python3 calibration/check.py results/calib.json
-python3 scripts/sched_check.py blocked cutoff runnable
-python3 scripts/fault_check.py
-python3 -B scripts/correctness_check.py threads
-python3 scripts/overhead_check.py           # -> results/bonus/overhead.json
+```
+To record the calibration file again:
+```console
+bazel-bin/calibration/calib 66 & sudo bazel-bin/observer/observer $! --duration-s 65 --output /tmp/pulse-calib.json
+```
 
-# analysis tools
+**7. Checks against independent references** (root, about 4 minutes in total). The paths in the comments apply to a checkout. The ZIP puts these files under `run-results/`.
+```console
+./scripts/live_checks.sh                # runs all of the following, log in results/bonus/live-checks.log
+python3 scripts/sched_check.py blocked cutoff runnable
+python3 scripts/fault_check.py          # B3 + B4: page faults vs getrusage, CLI options
+python3 scripts/correctness_check.py    # strace comparison, TODO 4 thread cleanup
+python3 scripts/overhead_check.py       # B6 -> results/bonus/overhead.json
+```
+
+**8. Analysis tools** (optional, need [uv](https://docs.astral.sh/uv/)):
+```console
 uv sync && uv run pytest
 uv run pulse summary results/recordings/<run>
 uv run pulse analyze results/recordings/<run>
-uv run pulse web                               # http://127.0.0.1:8000/
+uv run pulse replay results/recordings/<run>     # terminal UI
+uv run pulse web                                 # http://127.0.0.1:8000/
 ```
+
+**9. The submission archive:**
+```console
+python3 scripts/package.py              # offline bundle in dist/PULSE.zip
+make zip                                # committed snapshot in dist/jumptrade-pulse.zip
+```
+
+Build these archives from a Git checkout. The offline bundle includes all files under `results/`, even ignored diagnostic runs. Review logs before sharing. The Makefile builds from the last commit and includes a second copy of committed results in `artefacts/results/` and the commit ID in `REVISION`. It needs an internet connection for first-time dashboard setup.
 
 ## Limitations
 
@@ -499,5 +608,8 @@ uv run pulse web                               # http://127.0.0.1:8000/
 - **Single runs.** Every configuration was measured once. Both counts and timings can vary.
 - **Separate executions.** Producer and consumer were measured in separate executions, so their timelines must not be compared point by point.
 - **Phases are totals only.** They show how much time went to each state, not the order of the transitions.
-- **Overhead outside the syscall path is not measured.** B6 measures the cost per syscall. The cost of the ring buffer for slow-call events, and of the scheduler hooks on a process that switches often, is not isolated.
+- **Scheduler hook cost is not isolated.** B6 measures the cost per syscall and per event. The cost of the scheduler hooks on a process that switches very often is part of the full-mode numbers, but is not measured on its own.
+- **Optional data is withheld rather than published inconsistent.** The required totals are always complete, but the optional parts can be left out of a sample:
+  - **Per-syscall breakdown.** It is left out of a sample whose map reads disagree with the mandatory totals. That happened in a few samples of two I/O runs, and in 2 of 46 samples of an earlier thread-test run.
+  - **Scheduler totals.** An older reader retried per-thread map reads when workers exited. Raising the retry count from 8 to 64 restored all 46 samples in `threads-check-e8207140`. The current reader uses closed per-CPU banks, so that retry loop is gone. It withholds scheduler totals when the phase history is incomplete or inconsistent.
 - **Page faults are not in the graded runs.** The feature was added after the campaign, so it is demonstrated on a dedicated probe (B3), not on the 18 workloads.

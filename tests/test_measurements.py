@@ -104,6 +104,15 @@ def test_campaign_checks_every_row(campaign):
         campaign_check.check_run(label)
 
 
+def test_manifest_checks_the_campaign_output_even_outside_checkout(campaign, monkeypatch):
+    path, label, meta = campaign
+    results = path.parents[1]
+    monkeypatch.setattr(campaign_check, "RESULTS", results / "unrelated")
+    archive = results / "campaign" / "123"
+    campaign_check.check_run(label, strict=True, entry=manifest_entry(label, meta),
+                             archive=archive)
+
+
 def test_report_handles_basic_and_partial_scheduler_coverage(campaign):
     path, label, meta = campaign
     (path / "events.jsonl").unlink()

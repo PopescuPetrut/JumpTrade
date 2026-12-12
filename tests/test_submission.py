@@ -71,6 +71,21 @@ def test_revision_without_a_git_checkout(tmp_path, monkeypatch):
     assert run_workload.source_revision() != revision
 
 
+def test_run_all_keeps_its_own_output_in_both_archives(tmp_path, monkeypatch):
+    root = tmp_path / "unpacked"
+    root.mkdir()
+    monkeypatch.setattr(run_workload, "ROOT", root)
+    monkeypatch.delenv("RESULTS_DIR", raising=False)
+    assert run_workload.output_root() == root / "results"
+    (root / "results.sha256").touch()
+    (root / "REVISION").write_text("a" * 40 + "\n")
+    assert run_workload.source_revision() == "a" * 40
+    assert run_workload.output_root() == root / "run-results"
+    for output in (root / "run_all-results", tmp_path / "external"):
+        monkeypatch.setenv("RESULTS_DIR", str(output))
+        assert run_workload.output_root() == output
+
+
 def test_combined_dashboard_pins_fresh_run_without_replacing_grading(tmp_path):
     submitted = judge.submitted_run(judge.CASE)
     current = shutil.copytree(submitted, tmp_path / "new-run")

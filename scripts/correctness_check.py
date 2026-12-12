@@ -33,11 +33,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.compare_strace import recorded_calls, traced_calls  # noqa: E402
 from scripts.run_workload import DELAY, capture, source_revision  # noqa: E402
-from scripts.sched_check import ROOT, load, record  # noqa: E402
+from scripts.sched_check import CHECK_RESULTS, ROOT, load, record  # noqa: E402
 
 OBSERVER = ROOT / "bazel-bin/observer/observer"
 CALIB = ROOT / "bazel-bin/calibration/calib"
-BONUS = ROOT / "results" / "bonus"
+BONUS = CHECK_RESULTS / "bonus"
 THREADS, MAP_ENTRIES = 18_000, 16_384
 
 
@@ -105,6 +105,10 @@ def check_threads(sudo):
     dest = BONUS / "threads" / recording.name
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(recording, dest)
+    return evaluate_threads(dest)
+
+
+def evaluate_threads(dest):
     print(f"  recording: {dest.relative_to(ROOT)}")
     problems = validate(dest)
     samples, _ = load(dest)
@@ -114,25 +118,29 @@ def check_threads(sudo):
                  if r["name"] == "getpid")
     parents = sum(r["count"] - r["errors"] for s in samples for r in s.get("syscalls", [])
                   if r["name"] in ("clone", "clone3"))
-    without_sched = sum("scheduler" not in s for s in samples)
+    without_sched = [i for i, s in enumerate(samples, 1) if "scheduler" not in s]
+    detailed = sum("syscalls" in s for s in samples)
     print(f"  {len(samples)} samples, {sum(s['syscall_count'] for s in samples)} calls,"
           f" getpid {getpid}, successful clones {parents} (threads {THREADS},"
           f" map size {MAP_ENTRIES})")
     print(f"  start_failures {start_failures}, unmatched_exits {unmatched},"
-          f" samples without scheduler totals {without_sched}")
+          f" samples without scheduler totals {without_sched or 'none'}")
+    print(f"  {detailed} samples with per-syscall breakdown")
     if THREADS <= MAP_ENTRIES:
         problems.append("not enough threads to overflow an uncleaned map")
     if start_failures:
         problems.append(f"{start_failures} start failures: entries leaked")
     if unmatched:
         problems.append(f"{unmatched} unmatched exits")
+    if detailed != len(samples):
+        problems.append("incomplete breakdown: cannot verify clone and getpid counts")
     if parents != THREADS:
         problems.append(f"successful parent clone calls {parents} != {THREADS}")
     expected = THREADS + 1  # calib prints its own PID once before the loop
     if getpid != expected:
         problems.append(f"getpid {getpid} != {expected}")
     if without_sched:
-        problems.append(f"{without_sched} samples without scheduler totals")
+        problems.append(f"scheduler totals missing in samples {without_sched}")
     return problems
 
 
@@ -142,7 +150,7 @@ def main():
     if any(n not in checks for n in names):
         sys.exit(f"usage: {sys.argv[0]} [{'|'.join(checks)}]...")
     subprocess.run(["bazel", "build", "//..."], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-    (ROOT / "results" / "checks").mkdir(parents=True, exist_ok=True)
+    (CHECK_RESULTS / "checks").mkdir(parents=True, exist_ok=True)
     sudo = []
     if os.geteuid() != 0:
         subprocess.run(["sudo", "-v"], check=True)

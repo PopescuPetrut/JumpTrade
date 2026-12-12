@@ -54,6 +54,15 @@ def replay_args():
 
 
 def main():
+    # Give run_all the same offline dependencies and bootstrap as run.sh.
+    if sys.argv[1:2] == ["cli"]:
+        os.chdir(ROOT)
+        sys.argv[0] = str(ROOT / "start.py")
+        prepare()
+        from pulse.cli import main as pulse
+
+        return pulse(sys.argv[2:])
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("view", nargs="?", choices=("tui", "web", "profile", "judge"),
                         default="tui",

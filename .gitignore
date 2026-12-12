@@ -12,6 +12,7 @@ bazel-*
 results/checks/
 run-results/
 updates.log
+run_all-results/
 
 # Local programs can print private application data.
 results/recordings/exec-*/

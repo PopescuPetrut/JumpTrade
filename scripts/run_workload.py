@@ -34,11 +34,17 @@ DIRECTORIES = {"shm": "shm", "unix": "unix-sock", "net": "net-sock",
 
 
 def output_root():
+    # run_all compares its captures with results/ in both a checkout and a ZIP.
+    if directory := os.environ.get("RESULTS_DIR"):
+        return Path(directory).resolve()
     return capture_results(ROOT)
 
 
 def source_revision():
     if not (ROOT / ".git").exists():
+        stamp = ROOT / "REVISION"
+        if stamp.is_file():
+            return stamp.read_text().strip()
         # A ZIP may be extracted inside an unrelated checkout. Fingerprint the
         # sources actually present instead of borrowing the parent repository's HEAD.
         digest = hashlib.sha256()
@@ -209,12 +215,12 @@ def main(argv=None, *, results=None):
         source = directory.parent / filename
     metadata["input_id"] = "sha256-" + hashlib.sha256(source.read_bytes()).hexdigest()
     recording.mkdir(parents=True)
-    print(f"Recording: {recording.relative_to(ROOT)}", flush=True)
+    print(f"Recording: {os.path.relpath(recording, ROOT)}", flush=True)
     capture(binaries, directory, collector, metadata, recording, output, args.campaign_dir)
     if args.campaign_dir is not None:
         with (args.campaign_dir / "runs.jsonl").open("a", encoding="utf-8") as manifest:
             print(json.dumps(manifest_entry(label, metadata)), file=manifest)
-    print(f"Observer output: {output.relative_to(ROOT)}")
+    print(f"Observer output: {os.path.relpath(output, ROOT)}")
     if not args.basic:
         print(f"Eligible events: {metadata['eligible_events']}, "
               f"dropped: {metadata['dropped_events']}")

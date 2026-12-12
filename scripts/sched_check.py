@@ -16,9 +16,6 @@ the phases say what the probe did:
 Recordings go to results/checks/, away from the graded results.
 """
 
-from bisect import bisect_left
-from collections import Counter
-from contextlib import suppress
 import json
 import os
 import platform
@@ -28,13 +25,22 @@ import subprocess
 import sys
 import time
 import uuid
+from bisect import bisect_left
+from collections import Counter
+from contextlib import suppress
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.run_workload import (  # noqa: E402
-    ROOT, save_stream, source_revision, stream_rows, write_metadata,
+    ROOT,
+    capture_results,
+    save_stream,
+    source_revision,
+    stream_rows,
+    write_metadata,
 )
 
+CHECK_RESULTS = capture_results(ROOT)
 PROBE = ROOT / "bazel-bin/schedprobe/probe"
 OBSERVER = ROOT / "bazel-bin/observer/observer"
 THRESHOLD_NS = 1_000_000  # 1 ms: the probe's interesting calls are longer
@@ -51,7 +57,7 @@ def start_stopped(argv):
 
 def record(mode, sudo, args=(), argv=None, timeout=60):
     run_id = f"{mode}-check-{uuid.uuid4().hex[:8]}"
-    recording = ROOT / "results" / "checks" / run_id
+    recording = CHECK_RESULTS / "checks" / run_id
     recording.mkdir(parents=True)
     meta = dict(
         schema_version=1, run_id=run_id, workload=f"{mode}-probe", ipc="none", role="other",

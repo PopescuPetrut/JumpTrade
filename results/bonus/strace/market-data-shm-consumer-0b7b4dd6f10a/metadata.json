@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "run_id": "market-data-shm-consumer-0b7b4dd6f10a",
+  "workload": "market-data",
+  "ipc": "shm",
+  "role": "consumer",
+  "revision": "1ae0dbbac4a067ff016e756e00ce6d31889c6ae1",
+  "environment": "petrut-laptop",
+  "kernel": "7.0.0-44-generic",
+  "mode": "full",
+  "capture": "launch",
+  "status": "complete",
+  "exec_seen": true,
+  "exit_seen": true,
+  "launch_delay_ns": 500000000,
+  "threshold_ns": 0,
+  "input_id": "sha256-d2f5bb45bcf09c21fc57d10f8baa083da74b1b16b4be17fdbf72493e7673ed5e",
+  "pid": 108478,
+  "eligible_events": 39,
+  "dropped_events": 0,
+  "duration_ns": 549120
+}

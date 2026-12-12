@@ -37,7 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.run_workload import source_revision  # noqa: E402
-from scripts.sched_check import OBSERVER, PROBE, ROOT, start_stopped  # noqa: E402
+from scripts.sched_check import CHECK_RESULTS, OBSERVER, PROBE, ROOT, start_stopped  # noqa: E402
 
 CALLS = 3_000_000
 THRESHOLD_NS = 100_000
@@ -132,7 +132,7 @@ def main():
         "revision": source_revision(),
         "configs": summary,
     }
-    path = ROOT / "results" / "bonus" / args.name
+    path = CHECK_RESULTS / "bonus" / args.name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2) + "\n")
     print(f"\nwritten {path.relative_to(ROOT)}")

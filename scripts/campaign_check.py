@@ -91,8 +91,9 @@ def read_manifest(path, labels):
 
 def check_run(label, strict=False, entry=None, archive=None):
     results = RESULTS
-    if archive and archive.resolve().is_relative_to(ROOT / "run-results"):
-        results = ROOT / "run-results"
+    if archive and archive.parent.name == "campaign":
+        # campaign.sh keeps the manifest in <active output>/campaign/<stamp>/.
+        results = archive.parent.parent
     rows = read_grading(label, results)
     check(rows, "missing or empty grading file")
     path, meta = matching_recording(label, rows, entry["run_id"] if entry else None, results)
