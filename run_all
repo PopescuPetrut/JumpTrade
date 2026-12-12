@@ -25,7 +25,7 @@ for arg in "$@"; do
 		--quick) full=0 ;;
 		--no-cpu) cpu=0 ;;
 		--no-ui) ui=0 ;;
-		-h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+		-h|--help) sed -n '2,15p' "$0"; exit 0 ;;
 		*) echo "unknown option $arg (use --no-cpu, --quick, --no-ui)"; exit 2 ;;
 	esac
 done
