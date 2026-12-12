@@ -53,9 +53,11 @@ class Library:
     threaded and Follower is not.
     """
 
-    def __init__(self, results: str | Path):
+    def __init__(self, results: str | Path, session_run: Path | None = None):
         self.results = Path(results).resolve()
         self.recordings = self.results / "recordings"
+        self.roots = (self.recordings, self.results / "bonus")
+        self.session_run = session_run
         self._followers: dict[str, Follower] = {}
         self._lock = threading.Lock()
 
@@ -64,10 +66,17 @@ class Library:
         # the schema's character set, then confirm it names a real directory.
         if not RUN_ID.match(run_id):
             raise NotFound(run_id)
-        path = self.recordings / run_id
-        if not (path / "metadata.json").is_file():
-            raise NotFound(run_id)
-        return path
+        # A graded recording always wins over a duplicate bonus copy.
+        for root in self.roots:
+            path = root / run_id
+            if (path / "metadata.json").is_file() and not path.is_symlink():
+                return path
+        # A combined session exposes only its selected run from run-results/.
+        path = self.session_run
+        if (path and path.name == run_id and not path.is_symlink()
+                and (path / "metadata.json").is_file()):
+            return path
+        raise NotFound(run_id)
 
     def recording(self, run_id: str) -> Recording:
         path = self.path_of(run_id)
@@ -84,14 +93,16 @@ class Library:
 
     def runs(self) -> list[dict[str, Any]]:
         rows = []
-        if not self.recordings.is_dir():
-            return rows
-        for path in sorted(self.recordings.iterdir()):
+        ids = {file.parent.name for root in self.roots for file in root.glob("*/metadata.json")}
+        if self.session_run:
+            ids.add(self.session_run.name)
+        for run_id in sorted(ids):
             try:
+                path = self.path_of(run_id)
                 meta = json.loads((path / "metadata.json").read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+            except (OSError, ValueError, NotFound):
                 continue
-            if not isinstance(meta, dict) or not RUN_ID.match(str(meta.get("run_id", ""))):
+            if not isinstance(meta, dict) or meta.get("run_id") != run_id:
                 continue
             rows.append({
                 "run_id": meta["run_id"],
@@ -103,7 +114,8 @@ class Library:
                 "duration_ns": meta.get("duration_ns"),
                 "environment": meta.get("environment"),
                 "kernel": meta.get("kernel"),
-                "graded": self._graded(meta),
+                "graded": path.parent == self.recordings and self._graded(meta),
+                "selected": path == self.session_run,
             })
         rows.sort(key=lambda r: (str(r["workload"]), str(r["ipc"]), str(r["role"]),
                                  not r["graded"], r["run_id"]))
@@ -115,11 +127,16 @@ class Library:
         grading = self.results / f"{label}.json"
         if meta.get("status") != "complete" or not grading.is_file():
             return False
+        # A PID can be reused between runs. Compare every grading row.
+        fields = ("timestamp", "pid", "syscall_count", "syscall_errors",
+                  "unmatched_exits", "start_failures", "syscall_duration_histogram")
         try:
-            first = json.loads(grading.read_text(encoding="utf-8").split("\n", 1)[0])
-        except (OSError, ValueError, IndexError):
+            path = self.path_of(meta["run_id"]) / "samples.jsonl"
+            rows = [json.loads(line) for line in grading.read_text().splitlines()]
+            samples = [json.loads(line) for line in path.read_text().splitlines()]
+            return bool(rows) and rows == [{k: s[k] for k in fields} for s in samples]
+        except (OSError, ValueError, KeyError, TypeError, NotFound):
             return False
-        return first.get("pid") == meta.get("pid")
 
     def matrix(self) -> dict[str, Any]:
         """Totals of every grading file, for the overview grid."""
@@ -198,7 +215,7 @@ def run_view(rec: Recording) -> dict[str, Any]:
     pt = phase_totals(win.events)
     samples = []
     for i, s in enumerate(rec.samples):
-        sc = s.scheduler
+        sc = None if i in rec.invalid_scheduler_samples else s.scheduler
         pf = s.page_faults
         samples.append({
             "i": i, "start_ns": s.start_ns, "elapsed_ns": s.elapsed_ns,

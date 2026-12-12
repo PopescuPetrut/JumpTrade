@@ -9,6 +9,7 @@
 #include <string.h>
 #include <sys/pidfd.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 #include <linux/types.h>
@@ -17,6 +18,7 @@
 #include "observer.h"
 #include "detail.h"
 #include "sched.h"
+#include "sched_account.h"
 #include "observer.skel.h"
 
 #define NS_PER_MS 1000000ULL
@@ -78,7 +80,7 @@ static void usage(FILE *out, const char *prog)
 		"\n"
 		"  --interval-ms N    sampling interval in ms (default 1000, %llu..%llu)\n"
 		"  --duration-s N     stop after N seconds of observation\n"
-		"  --output FILE      write the JSON lines to FILE instead of stdout\n"
+		"  --output FILE      write to a new FILE (or /dev/null)\n"
 		"  --wait-exec        runner protocol: PID is stopped before exec;\n"
 		"                     print READY, then measure from its exec\n"
 		"  --threshold-ns N   with --wait-exec: full mode (per-syscall detail,\n"
@@ -171,11 +173,17 @@ static struct observer_bpf *start_bpf(const struct options *o,
 		return NULL;
 	}
 	skel->rodata->target_tgid = o->pid;
+	skel->rodata->clone_nr = SYS_clone;
+	skel->rodata->clone3_nr = SYS_clone3;
 	skel->rodata->pidns_dev = pidns->st_dev;
 	skel->rodata->pidns_ino = pidns->st_ino;
 	skel->rodata->wait_exec = o->launch;
 	skel->rodata->detailed = o->detailed;
 	skel->rodata->threshold_ns = o->threshold_ns;
+	skel->rodata->interval_ns = o->interval_ns;
+	skel->rodata->duration_ns = o->duration_ns;
+	/* Attach mode starts in bank zero until the first deadline is armed. */
+	skel->bss->boundary = TIME_MASK;
 	/* Scheduler and fault hooks fire system-wide. Basic mode and attach
 	 * mode never load them. */
 	if (!o->detailed) {
@@ -208,6 +216,7 @@ static void stats_add(struct syscall_stats *dst,
 	for (b = 0; b < SYSCALL_HIST_BUCKETS; b++)
 		dst->duration_hist[b] += src->duration_hist[b];
 
+	sched_merge(&dst->sched, &src->sched);
 	dst->errors += src->errors;
 	dst->unmatched_exits += src->unmatched_exits;
 	dst->start_failures += src->start_failures;
@@ -242,31 +251,47 @@ static void stats_sub(struct syscall_stats *dst,
 		dst->fault_hist[b] -= src->fault_hist[b];
 }
 
-static int read_totals(const struct bpf_map *map, struct syscall_stats *percpu,
-			   int ncpus, struct syscall_stats *total)
-{
-	__u32 zero = 0;
-	int cpu;
-	int err;
-
-	err = bpf_map__lookup_elem(map, &zero, sizeof(zero), percpu,
-				   ncpus * sizeof(*percpu), 0);
-	if (err)
-		return err;
-
-	memset(total, 0, sizeof(*total));
-	for (cpu = 0; cpu < ncpus; cpu++)
-		stats_add(total, &percpu[cpu]);
-
-	return 0;
-}
-
 static __u64 monotonic_ns(void)
 {
 	struct timespec ts;
 
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return ts.tv_sec * 1000000000ULL + ts.tv_nsec;
+}
+
+/* The deadline has passed. New writers use the other bank. Wait until
+ * every CPU has crossed a quiescent point, then copy the closed bank.
+ * A second lookup is essential: a map copy can straddle the last write. */
+static int read_closed(const struct bpf_map *map, struct cpu_stats *percpu,
+		       bool *idle, int ncpus, __u32 slot, struct syscall_stats *out)
+{
+	__u64 limit = monotonic_ns() + 100 * NS_PER_MS;
+	__u32 key = 0;
+	size_t bytes = ncpus * sizeof(*percpu);
+	int waiting = ncpus;
+	int err;
+
+	memset(idle, 0, ncpus * sizeof(*idle));
+	while (waiting) {
+		err = bpf_map__lookup_elem(map, &key, sizeof(key), percpu, bytes, 0);
+		if (err)
+			return err;
+		for (int cpu = 0; cpu < ncpus; cpu++) {
+			if (!idle[cpu] && !percpu[cpu].writers) {
+				idle[cpu] = true;
+				waiting--;
+			}
+		}
+		if (waiting && monotonic_ns() > limit)
+			return -EBUSY;
+	}
+	err = bpf_map__lookup_elem(map, &key, sizeof(key), percpu, bytes, 0);
+	if (err)
+		return err;
+	memset(out, 0, sizeof(*out));
+	for (int cpu = 0; cpu < ncpus; cpu++)
+		stats_add(out, &percpu[cpu].bank[slot]);
+	return 0;
 }
 
 static void print_faults(const struct syscall_stats *s)
@@ -288,8 +313,8 @@ static void print_faults(const struct syscall_stats *s)
 static void print_sample(pid_t pid, const struct syscall_stats *s,
 			 __u64 start_ns, __u64 elapsed_ns, bool faults,
 			 const struct interval_detail *detail,
-			 const struct sched_sample *sched_prev,
-			 const struct sched_sample *sched_cur)
+			 const struct sched_totals *sched_prev,
+			 const struct sched_totals *sched_cur)
 {
 	unsigned long long calls = 0;
 	int b;
@@ -324,11 +349,12 @@ static void print_sample(pid_t pid, const struct syscall_stats *s,
 
 int main(int argc, char **argv)
 {
-	struct syscall_stats prev = {0}, cur, delta;
+	struct syscall_stats banks[2] = {0}, prev = {0}, cur, delta;
+	bool *idle = NULL;
 	/* Scheduler totals at the previous boundary; zero at launch. */
-	struct sched_sample sched_prev = {0}, sched_cur;
+	struct sched_totals sched_prev = {0}, sched_cur;
 	bool sched_prev_ok = true;
-	struct syscall_stats *percpu = NULL;
+	struct cpu_stats *percpu = NULL;
 	struct observer_bpf *skel = NULL;
 	struct stat pidns;
 	struct pollfd fds[2] = {
@@ -339,7 +365,8 @@ int main(int argc, char **argv)
 	struct ring_buffer *ring = NULL;
 	struct options opt;
 	bool launch, detailed, faults;
-	__u64 origin, previous;
+	__u64 origin, previous, deadline = 0, stop = 0;
+	__u32 slot = 0;
 	int out_fd = -1;
 	int ret = 1;
 	int ncpus;
@@ -368,25 +395,16 @@ int main(int argc, char **argv)
 	}
 
 	percpu = calloc(ncpus, sizeof(*percpu));
-	if (!percpu) {
+	idle = calloc(ncpus, sizeof(*idle));
+	if (!percpu || !idle) {
 		perror("calloc");
 		goto out;
 	}
 
-	if (opt.output) {
-		/* Opened before attaching, so a bad path fails fast. */
-		out_fd = open(opt.output, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-		if (out_fd < 0) {
-			fprintf(stderr, "Cannot open %s: %s\n", opt.output, strerror(errno));
-			goto out;
-		}
-	}
-	if (launch) {
-		fds[0].fd = pidfd_open(pid, 0);
-		if (fds[0].fd < 0) {
-			perror("pidfd_open");
-			goto out;
-		}
+	fds[0].fd = pidfd_open(pid, 0);
+	if (fds[0].fd < 0) {
+		perror("pidfd_open");
+		goto out;
 	}
 
 	faults = detailed;
@@ -414,6 +432,19 @@ int main(int argc, char **argv)
 		fds[1].fd = ring_buffer__epoll_fd(ring);
 	}
 
+	if (opt.output) {
+		int flags = O_WRONLY | O_CLOEXEC | O_NOFOLLOW;
+
+		/* Preserve existing captures even if startup or a later write fails. */
+		if (strcmp(opt.output, "/dev/null"))
+			flags |= O_CREAT | O_EXCL;
+		out_fd = open(opt.output, flags, 0644);
+		if (out_fd < 0) {
+			fprintf(stderr, "Cannot open %s: %s\n", opt.output, strerror(errno));
+			goto out;
+		}
+	}
+
 	signal(SIGINT, on_signal);
 	signal(SIGTERM, on_signal);
 	if (launch) {
@@ -433,25 +464,24 @@ int main(int argc, char **argv)
 
 	origin = launch ? 0 : monotonic_ns();
 	previous = origin;
+	if (!launch) {
+		stop = opt.duration_ns ? origin + opt.duration_ns : 0;
+		deadline = origin + opt.interval_ns;
+		if (stop && deadline > stop)
+			deadline = stop;
+		skel->bss->stop_ns = stop;
+		skel->bss->boundary = deadline;
+	}
 	while (!stopping) {
-		__u64 now = monotonic_ns();
-		__u64 deadline = previous + opt.interval_ns;
+		__u64 now = monotonic_ns(), end, exit_ns;
 		int timeout_ms = 0;
-		bool finished, expired = false;
-		__u32 slot = 0;
-
-		/* --duration-s: the last sample closes at origin + duration. */
-		if (origin && opt.duration_ns && deadline >= origin + opt.duration_ns) {
-			deadline = origin + opt.duration_ns;
-			expired = true;
-		}
+		bool exited, final, publish = false;
 
 		if (!origin)
 			timeout_ms = 10;
 		else if (deadline > now)
 			timeout_ms = (deadline - now + NS_PER_MS - 1) / NS_PER_MS;
 
-		/* A negative fd just waits. A pidfd wakes on whole-process exit. */
 		err = poll(fds, 2, timeout_ms);
 		if (err < 0) {
 			if (errno == EINTR)
@@ -466,50 +496,43 @@ int main(int argc, char **argv)
 				goto out;
 			}
 		}
-		finished = fds[0].revents != 0;
 		if (!origin) {
 			origin = skel->bss->launch_ns;
 			previous = origin;
-			if (!finished)
+			deadline = skel->bss->boundary & TIME_MASK;
+			stop = skel->bss->stop_ns;
+			if (!origin && !fds[0].revents)
 				continue;
 		}
+
+		/* The target can exit while the ring is being drained. */
+		err = poll(fds, 1, 0);
+		if (err < 0) {
+			if (errno == EINTR)
+				continue;
+			perror("poll");
+			goto out;
+		}
+		exited = err > 0;
 		now = monotonic_ns();
-		if (!finished && now < deadline)
+		if (!exited && now <= deadline)
 			continue;
-		/* The target may have exited while we streamed a burst of events. */
-		if (!finished && launch) {
-			err = poll(fds, 1, 0);
-			if (err < 0) {
-				perror("poll");
-				goto out;
-			}
-			finished = err > 0;
-		}
-		if (finished) {
-			now = skel->bss->last_exit_ns;
-			if (ring && ring_buffer__consume(ring) < 0) {
-				fprintf(stderr, "Failed to drain final syscall events\n");
-				goto out;
-			}
-		}
-		if (!origin || now <= previous) {
+		exit_ns = skel->bss->last_exit_ns;
+		if (exited && !launch && !exit_ns)
+			exit_ns = now;
+		if (!origin || (exited && (!exit_ns || exit_ns < previous))) {
 			fprintf(stderr, "Missing or inconsistent process boundaries\n");
 			goto out;
 		}
-
-		if (detailed) {
-			slot = skel->bss->detail_slot;
-			skel->bss->detail_slot = slot ^ 1;
-		}
-		err = read_totals(skel->maps.stats, percpu, ncpus, &cur);
+		/* Even a late poll must close the first bank before reading a
+		 * final partial interval that has already started in the other. */
+		end = exited && exit_ns < deadline ? exit_ns : deadline;
+		final = (exited && exit_ns <= deadline) || (stop && deadline == stop);
+		err = read_closed(skel->maps.stats, percpu, idle, ncpus, slot, &banks[slot]);
 		if (err) {
-			fprintf(stderr, "Failed to read stats: %s\n",
-				strerror(-err));
+			fprintf(stderr, "Failed to read closed counters: %s\n", strerror(-err));
 			goto out;
 		}
-		delta = cur;
-		stats_sub(&delta, &prev);
-		prev = cur;
 		if (detailed) {
 			err = read_detail(&reader, skel->maps.details, slot, ncpus);
 			if (err) {
@@ -518,36 +541,53 @@ int main(int argc, char **argv)
 				goto out;
 			}
 		}
-		{
-			bool publish = false;
+		if (!final) {
+			__u64 next = deadline + opt.interval_ns;
 
-			if (detailed) {
-				/* Same instant as the sample end, so an open span
-				 * is split exactly at the boundary. */
-				bool ok = !sched_read(bpf_map__fd(skel->maps.sched_threads),
-						      bpf_map__fd(skel->maps.sched_exited),
-						      now, &sched_cur);
+			now = monotonic_ns();
+			if (next <= now + NS_PER_MS)
+				next = now + opt.interval_ns;
+			if (stop && next > stop)
+				next = stop;
+			/* Publish bank and cutoff together. Writers that started
+			 * after the old cutoff see the same bank on either side. */
+			__atomic_store_n(&skel->bss->boundary,
+					 next | (slot ? 0 : BANK_BIT), __ATOMIC_RELEASE);
+			if (!exited && next != stop && monotonic_ns() >= next) {
+				fprintf(stderr, "Missed interval rearm deadline\n");
+				goto out;
+			}
+			deadline = next;
+		}
+		cur = banks[0];
+		stats_add(&cur, &banks[1]);
+		delta = cur;
+		stats_sub(&delta, &prev);
+		prev = cur;
 
-				publish = ok && sched_prev_ok &&
-					  sched_interval_ok(&sched_prev, &sched_cur);
-				if (!ok)
-					fprintf(stderr, "Scheduler totals unavailable for this sample\n");
-				print_sample(pid, &delta, previous - origin, now - previous,
-					     faults, &reader.total, &sched_prev,
-					     publish ? &sched_cur : NULL);
-				if (ok)
-					sched_prev = sched_cur;
-				sched_prev_ok = ok;
-			} else {
-				print_sample(pid, &delta, previous - origin,
-					     launch ? now - previous : 0, false, NULL, NULL, NULL);
+		if (detailed) {
+			bool valid;
+
+			sched_cur = cur.sched;
+			valid = sched_at(&sched_cur, end);
+			publish = valid && sched_prev_ok;
+			for (int i = 0; i < SCHED_PHASES; i++)
+				if (sched_cur.ns[i] < sched_prev.ns[i])
+					publish = false;
+			sched_prev_ok = valid;
+			if (final && ring_buffer__consume(ring) < 0) {
+				fprintf(stderr, "Failed to drain final syscall events\n");
+				goto out;
 			}
 		}
-		if (expired && !finished && ring && ring_buffer__consume(ring) < 0) {
-			fprintf(stderr, "Failed to drain final syscall events\n");
-			goto out;
-		}
-		if ((finished || expired) && detailed) {
+		if (end > previous)
+			print_sample(pid, &delta, previous - origin,
+				     launch ? end - previous : 0, faults,
+				     detailed ? &reader.total : NULL, &sched_prev,
+				     publish ? &sched_cur : NULL);
+		if (detailed)
+			sched_prev = sched_cur;
+		if (final && detailed) {
 			printf("{\"event\":\"stream_end\",\"eligible_events\":%llu,"
 			       "\"dropped_events\":%llu}\n",
 			       cur.eligible_events, cur.dropped_events);
@@ -555,8 +595,9 @@ int main(int argc, char **argv)
 		}
 		if (ferror(stdout))
 			goto out;
-		previous = now;
-		if (finished || expired) {
+		previous = end;
+		slot ^= 1;
+		if (final) {
 			ret = 0;
 			goto out;
 		}
@@ -572,6 +613,7 @@ out:
 	ring_buffer__free(ring);
 	free(reader.percpu);
 	observer_bpf__destroy(skel);
+	free(idle);
 	free(percpu);
 	return ret;
 }

@@ -1,5 +1,6 @@
 """`pulse` command line. Thin layer: all numbers come from pulse.core.
 
+    pulse             choose an executable and open live stats
     pulse replay PATH [--budget 100us] [--compare OTHER]
     pulse live DIR    [--budget 100us] [--compare OTHER]
     pulse summary PATH [--budget 100us] [--from N --to M]
@@ -209,9 +210,16 @@ def cmd_web(args) -> int:
     return serve(args.results, args.host, args.port)
 
 
+def cmd_launch(args) -> int:
+    from pulse.tui.launcher import launch
+
+    return launch()
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="pulse", description=__doc__.split("\n\n")[0])
-    sub = parser.add_subparsers(dest="command", required=True)
+    parser = argparse.ArgumentParser(prog="pulse", description="Run pulse without arguments to profile an executable.")
+    parser.set_defaults(func=cmd_launch)
+    sub = parser.add_subparsers(dest="command")
 
     def window_args(p):
         p.add_argument("--from", dest="first", type=int, default=0,

@@ -1,7 +1,35 @@
 # Status after the handoff (2026-12-12)
 
-Continues [AGENT_HANDOFF.md](AGENT_HANDOFF.md). Read that first; this file
-only lists what changed since and what is left.
+This file supersedes the implementation checklist in [the original handoff](AGENT_HANDOFF.md).
+The [report](../REPORT.md) covers the development data. The remaining submission step
+is to run the matrix on the Ubuntu 26.04 course VM from one clean revision.
+
+## Verification
+
+Run the following from the repository root with the Python dependencies installed.
+The first three checks run without tracing privileges.
+
+```bash
+bazel test //observer:sched_test
+python3 -B docs/validate.py --strict
+python3 -B scripts/campaign_check.py --iovec
+python3 -B scripts/sched_check.py blocked cutoff runnable
+python3 -B scripts/correctness_check.py threads
+```
+
+On WSL2 6.6.87 the revised collector passed the blocked and runnable probes.
+The cutoff probe captured 1,095 exits and 1,095 events in 100 samples over
+one second. Every sample had scheduler totals and passed strict validation.
+The probe deliberately stops recording before target exit, so it remains partial.
+
+The thread probe created 18,000 workers in sequence. Both WSL2 runs captured
+18,000 successful parent `clone3` calls and 18,001 `getpid` calls including
+the program banner. Before the child-return fix, `threads-check-3f09f295`
+reported 18,000 unmatched exits. After the fix, `threads-check-d24fef1c`
+reported zero unmatched exits, zero start failures and scheduler coverage
+in all 50 samples. Both diagnostics are under `results/bonus/threads/`.
+The probe tests cumulative cleanup across TID lifetimes. It does not create
+18,000 simultaneous threads.
 
 ## Done
 
@@ -23,14 +51,14 @@ only lists what changed since and what is left.
 - Samples carry `scheduler`:
   - `cpu_time_ns` is cumulative; the other fields are per interval.
   - Open spans are cut at the sample boundary.
-  - Exited threads move their totals to `sched_exited`.
-  - Torn or racing reads are retried (see `observer/sched.c`).
+  - Thread exits close the last span once. Process totals survive TID removal.
+  - The collector waits for outstanding writers before reading the closed bank.
 - `schedprobe/probe` and `scripts/sched_check.py` give a live check with
   known behaviour. Both cases passed on kernel 7.0.0-44:
   - **blocked:** a sleep of 2.500 s produced 2500.105 ms blocked, and the
     compute loop ran at ~99.95% CPU.
   - **runnable:** at nice 19 on a CPU shared with three spinning
-    processes, the sleeps were 67.8% runnable.
+    processes, the original combined sleeps were 67.8% runnable including warm-up.
 
 ### Campaign tooling (handoff section 9)
 
@@ -40,9 +68,9 @@ only lists what changed since and what is left.
   - writes logs, provenance and copies of `updates.log` to
     `results/campaign/<time>/`.
 - `scripts/campaign_check.py` checks that all 18 grading files exist and
-  that each matches its newest **complete** recording.
+  that each matches a complete recording by content and identity.
 - `scripts/report_tables.py` generates every table for REPORT.md from the
-  newest complete recordings. The output goes to `results/report-tables.md`.
+  recordings matching the grading files. The output goes to `results/report-tables.md`.
 - The `-dirty` revision flag now ignores `results/`, so replacing a tracked
   grading file no longer marks later runs dirty.
 
@@ -54,7 +82,7 @@ The package provides:
 - diagnosis;
 - compare and regression check;
 - Textual TUI;
-- 82 tests.
+- a [local web dashboard](WEB.md) including the dedicated fault recording in `results/bonus/`.
 
 See [PROGRES-pulse-core.md](PROGRES-pulse-core.md) and [TUI.md](TUI.md).
 
@@ -62,18 +90,24 @@ See [PROGRES-pulse-core.md](PROGRES-pulse-core.md) and [TUI.md](TUI.md).
 recordings. For example, it reports the TCP producer's `accept` as 500.69
 of 500.71 ms blocked, which is the 500 ms launcher delay.
 
-## Measured (complete)
+## Development recordings and VM campaign
 
-All 18 required runs plus the 2 `net-iovec` runs are complete, with no losses:
-- market-data and cpu-intensive come from `petrut-laptop` (kernel 7.0.0-44);
-- io-intensive comes from `racheta` (WSL2 6.6.87).
+The 18 required runs and two `net-iovec` runs have matching grading files and zero
+reported drops. They span two machines. The older collector also misplaced some
+interval boundaries. The checker warns on these historical recordings, and
+`--strict` rejects them. See [the audit in the report](../REPORT.md#interval-accuracy-of-the-archived-campaign).
 
-`scripts/campaign_check.py` passes. It now finds the recording behind each grading file by
-content, not by file time, because a git checkout resets file times.
+On the course VM, `scripts/campaign.sh` runs all 20 cases and replaces the
+corresponding grading files on success. Each recording has its own directory.
+The campaign keeps `runs.jsonl`, provenance, console output and a verified I/O log
+per role in `results/campaign/<timestamp>/`. To recheck that campaign, set `stamp` to its directory name and run
 
-[REPORT.md](../REPORT.md) answers the three questions and documents the bonus features and
-experiments A and C.
+```bash
+python3 -B scripts/campaign_check.py --strict --iovec --manifest "results/campaign/$stamp/runs.jsonl"
+python3 -B scripts/report_tables.py > results/report-tables.md
+```
 
-Left, optional:
-- bonus experiment B, observer overhead;
-- the web interface and the LLM layer.
+For a subset, pass the same workloads to the checker with `--workloads`.
+Regenerate the narrative from the new tables before submission. The saved
+overhead benchmark predates the TGID prefilter and interval changes. Rerun
+`python3 -B scripts/overhead_check.py` on the same VM and revision.

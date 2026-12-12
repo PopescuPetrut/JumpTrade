@@ -110,6 +110,7 @@ svg .grow-x { transform-box: fill-box; transform-origin: 0 50%;
 .ward-head h2 { font: 700 34px/1.1 var(--sans); margin: 0; letter-spacing: -0.01em; }
 .ward-head p { margin: 0; color: var(--dim); }
 .ward-env { font: 12px var(--mono); color: var(--faint); margin-bottom: 28px; }
+.session-run { display: block; width: fit-content; margin-top: 12px; color: var(--phosphor); }
 
 .ward-row { display: grid; grid-template-columns: 150px repeat(8, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; align-items: stretch; }
 .ward-row.cols { margin-bottom: 4px; }

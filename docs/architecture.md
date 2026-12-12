@@ -2,14 +2,14 @@
 
 **Demo question** — Two syscalls took 12 ms each. Was the thread blocked, waiting for CPU time, or running? Select a spike, replay the evidence, then compare a second run against a latency budget.
 
-The [assignment](../README.md) defines grading. The [v1 contract](recording-schema.md), [fixtures](fixtures/) and [validator](validate.py) are available now. The collector supports synchronized launch, per-syscall breakdowns, duration bins and slow-call events. Scheduler metrics and the interfaces below are planned.
+The [assignment](../README.md) defines grading. The [v1 contract](recording-schema.md), [fixtures](fixtures/) and [validator](validate.py) are available now. The collector supports synchronized launch, per-syscall breakdowns, duration bins and slow-call events. Full mode adds scheduler clocks and optional fault hooks. See [current verification status](STATUS.md), [terminal](TUI.md) and [web](WEB.md).
 
 ## Team boundaries
 
 | Owner | Files | First handoff |
 |---|---|---|
 | A · collector and experiments | `observer/`, `run.sh`, `scripts/`, `results/` | A real, validated short VM capture with a final sample |
-| B · analysis and interfaces | `pulse/core/`, `pulse/tui/`, `pulse/api/`, `web/` | Replay both fixtures, highlight the slowest call, compare budgets |
+| B · analysis and interfaces | `pulse/core/`, `pulse/tui/`, `pulse/web/` | Replay both fixtures, highlight the slowest call, compare budgets |
 | Both | `docs/`, `REPORT.md` | Agree on contract changes together. A writes methods and limitations, B writes findings and demo steps. |
 
 Use separate branches and merge small working changes. Develop in WSL. Pull the same revision into the Ubuntu course VM, check BTF, Bazel, Clang, bpftool and libbpf, then build and attach the example **in the first 15 minutes**. Only the observer needs tracing privileges. Run builds, workloads and interfaces as the regular user. No application source changes and no /proc sampling for eBPF metrics.
@@ -67,9 +67,11 @@ The original starter runner attached the observer last. The [SHM producer](../ma
 - Filter by TGID, match syscall entry and exit by thread identity in a shared hash. Threads can move CPUs between entry and exit. On exit count matched calls, negative returns, duration buckets and optional per-syscall totals. Track missing starts, unmatched exits and thread cleanup separately. Sum per-CPU snapshots and subtract the previous snapshot.
 - Keep aggregate counters for **all** matched calls. When duration ≥ threshold, increment `eligible_events` before reserving ring space. Count reservation failures in `dropped_events`. Poll continuously between sample deadlines. Reconcile both counters with the persisted events after draining. A write failure invalidates the run.
 - In full mode the kernel also aggregates by syscall number and power-of-two duration bin. Two per-CPU slots alternate each interval so a previous maximum cannot carry over. User space sums counts, errors and total time across CPUs, takes the largest maximum and clears the inactive slot. The build generates names from the native ABI's syscall headers.
-- Per-CPU reads and separate maps can straddle a syscall exit. Build the mandatory count from the five histogram deltas. Emit optional per-call breakdowns and fine histograms only when consistent with that sample. Flag discrepancies in the run notes. Do not silently adjust totals or use missing bins as zeros.
+- Syscalls, scheduler transitions and faults share a monotonic cutoff and two alternating counter banks. A writer increments a per-CPU guard before reading the clock. An exit at the cutoff still belongs to the closing bank. After the cutoff, the reader waits for outstanding writers, copies the closed bank, clears its detail slot and arms the next deadline. If the reader falls behind, the next interval can be longer. The timed stop remains fixed.
+- Each thread entering a state at time T subtracts T from that state’s balance and increments its open count. Leaving adds T and decrements the count. At a cutoff, sum across CPUs and banks, then add cutoff × open count. Exiting threads close their final span once. No process snapshot depends on walking a changing thread map.
+- Build the mandatory count from the five histogram deltas. Emit optional per-call breakdowns and fine histograms only when consistent with that sample. Flag discrepancies in the run notes. Do not silently adjust totals or use missing bins as zeros.
 - For each tracked TID maintain its current state and last transition time. On switch-out, charge running time, then enter runnable if preempted or still ready, otherwise blocked. On wakeup move blocked to runnable. On switch-in charge runnable delay and resume running. Include new-task wakeups. Use the event's target or prev/next TIDs, as the current task can be the waker. Count switch-outs, and optionally migrations. Clean up on thread exit.
-- Save cumulative thread-state counters at syscall entry. At exit account for the open state and subtract that baseline. This handles calls spanning sample boundaries. If transitions are missing or inconsistent, mark decomposition unknown or partial. Never infer disk latency solely from a blocked fsync. For interval scheduler totals split open states at boundaries or omit those totals until supported.
+- Save cumulative thread-state counters at syscall entry. At exit account for the open state and subtract that baseline. This handles calls spanning sample boundaries. If transitions are missing or inconsistent, mark decomposition unknown or partial. Never infer disk latency solely from a blocked fsync. Suppress process scheduler totals when the accumulated history becomes ambiguous.
 
 ## Product scope
 
@@ -83,7 +85,7 @@ The original starter runner attached the observer last. The [SHM producer](../ma
 4. A/B and regression testing. Compare per-message counts, rates, tail bounds, CPU and blocked time. Distinguish exploratory comparisons from repeatable regression checks. Report pass, fail or inconclusive with reasons.
 5. Local diagnosis and observer overhead. Rank evidence-backed observations, offer a follow-up experiment and report measurement cost.
 
-**Extensions, in order** — Local read-only web viewer (FastAPI, React/Vite, ECharts) for zoomable heatmaps, linked time axes, side-by-side runs and export. Optional AI commentary on a selected recording. Extra probes for migrations, I/O bytes and page faults if time permits. Defer block-device attribution, RSS, stacks and process trees until the demo is reliable.
+**Extensions** — The local read-only web viewer uses Python and SVG. Optional AI commentary on a selected recording. Migration and fault counters are available in full mode. Defer block-device attribution, RSS, stacks and process trees until the demo is reliable.
 
 ## Experiments and demo
 

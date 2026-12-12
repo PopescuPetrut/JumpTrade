@@ -154,25 +154,40 @@ int main(void)
 		}
 	}
 
-	/* 9. One thread exits, the other keeps running. Mirrors the BPF exit
-	 * handler: close the span, move totals to the process accumulator. */
-	printf("thread exits while a second remains\n");
+	/* 9. Two CPUs and two banks. A switch after the boundary must
+	 * not change the first sample, even if the reader runs late. */
 	{
-		struct thread_sched a, b;
-		struct sched_totals exited = { 0 };
-		__u64 cpu;
+		struct sched_totals bank[2] = {0}, snap_totals;
+		__u64 cut = 100 * MS;
 
-		sched_init(&a, 0, PHASE_RUNNING);
-		sched_init(&b, 100 * MS, PHASE_RUNNABLE); /* created, ready */
-		sched_switch_in(&b, 150 * MS);
-		sched_charge(&a, 600 * MS); /* a exits at 600 ms */
-		for (int i = 0; i < SCHED_PHASES; i++)
-			exited.ns[i] += a.ns[i];
-		exited.generation++;
-		sched_snapshot(&b, 1000 * MS, snap);
-		cpu = exited.ns[PHASE_RUNNING] + snap[PHASE_RUNNING];
-		CHECK_EQ("cpu of both threads", cpu, 600 * MS + 850 * MS);
-		CHECK_EQ("new thread runnable before first run", snap[PHASE_RUNNABLE], 50 * MS);
+		CHECK_EQ("exact boundary", sample_bank(cut, cut), 0);
+		CHECK_EQ("after boundary", sample_bank(cut, cut + 1), 1);
+		CHECK_EQ("second bank", sample_bank(BANK_BIT | cut, cut), 1);
+		CHECK_EQ("reused bank", sample_bank(BANK_BIT | cut, cut + 1), 0);
+		sched_transition(&bank[0], NO_PHASE, PHASE_RUNNING, 0);
+		sched_transition(&bank[sample_bank(cut, 110 * MS)],
+				 PHASE_RUNNING, PHASE_BLOCKED, 110 * MS);
+		snap_totals = bank[0];
+		CHECK_EQ("closed first sample", sched_at(&snap_totals, cut), 1);
+		CHECK_EQ("100% CPU before switch", snap_totals.ns[PHASE_RUNNING], cut);
+		sched_transition(&bank[1], PHASE_BLOCKED, NO_PHASE, 150 * MS);
+		sched_merge(&bank[0], &bank[1]);
+		CHECK_EQ("final snapshot", sched_at(&bank[0], 150 * MS), 1);
+		CHECK_EQ("no double count", bank[0].ns[PHASE_RUNNING], 110 * MS);
+		CHECK_EQ("blocked until exit", bank[0].ns[PHASE_BLOCKED], 40 * MS);
+	}
+
+	{
+		struct sched_totals a = {0}, b = {0};
+
+		sched_transition(&a, NO_PHASE, PHASE_RUNNING, 0);
+		sched_transition(&b, NO_PHASE, PHASE_RUNNABLE, 100 * MS);
+		sched_transition(&b, PHASE_RUNNABLE, PHASE_RUNNING, 150 * MS);
+		sched_transition(&b, PHASE_RUNNING, NO_PHASE, 600 * MS);
+		sched_merge(&a, &b);
+		CHECK_EQ("two threads", sched_at(&a, 1000 * MS), 1);
+		CHECK_EQ("cpu of both threads", a.ns[PHASE_RUNNING], 1450 * MS);
+		CHECK_EQ("new thread runnable", a.ns[PHASE_RUNNABLE], 50 * MS);
 	}
 
 	/* 10. A migration changes nothing in the phases. */
@@ -201,6 +216,14 @@ int main(void)
 	sched_charge(&t, 5 * MS);
 	CHECK_EQ("last_ns unchanged", t.last_ns, 10 * MS);
 	CHECK_EQ("nothing charged", t.ns[PHASE_RUNNING], 0);
+
+	/* Only the child's synthetic clone return is exempt from pairing. */
+	CHECK_EQ("child clone", child_clone_return(56, 0, 1, 56, 435), 1);
+	CHECK_EQ("child clone3", child_clone_return(435, 0, 1, 56, 435), 1);
+	CHECK_EQ("parent clone", child_clone_return(56, 42, 1, 56, 435), 0);
+	CHECK_EQ("failed clone", child_clone_return(56, -1, 1, 56, 435), 0);
+	CHECK_EQ("other zero return", child_clone_return(3, 0, 1, 56, 435), 0);
+	CHECK_EQ("leader", child_clone_return(56, 0, 0, 56, 435), 0);
 
 	if (failures) {
 		printf("%d check(s) failed\n", failures);

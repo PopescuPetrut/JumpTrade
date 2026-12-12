@@ -8,7 +8,7 @@ import pytest
 from textual.widgets import DataTable, Input, Static
 
 from pulse.core import Follower, load
-from pulse.tui.app import CallDetail, CompareView, Help, PulseApp
+from pulse.tui.app import CallDetail, CompareView, Help, PulseApp, SampleTrack
 from pulse.tui.model import DEFAULT_BUDGET_NS, Playback
 
 FIXTURES = Path(__file__).resolve().parents[1] / "docs" / "fixtures"
@@ -112,8 +112,11 @@ def test_app_keys_on_fixture():
 
     async def script(app, pilot):
         table = app.query_one("#incidents", DataTable)
+        assert app.page == "overview" and app.featured.syscall == "fsync"
+        await pilot.press("2")
         assert table.row_count == 1 and "budget 100us" in status(app)
         await pilot.press("left")
+        await pilot.press("2")
         await pilot.pause()
         assert app.pb.cursor == 0 and table.row_count == 0
         await pilot.press("n")
@@ -176,6 +179,7 @@ def test_app_live(tmp_path):
         assert "VIEW PAUSED" in status(app) and "+1 newer" in status(app)
         await pilot.press("space")
         await pilot.pause(0.1)
+        await pilot.press("2")
         assert app.query_one("#incidents", DataTable).row_count == 1
         (d / "metadata.json").write_text(json.dumps(final))
         await pilot.pause(0.15)
@@ -194,6 +198,40 @@ def test_app_survives_broken_live_stream(tmp_path):
         assert "Stopped following" in str(app.query_one("#notes", Static).render())
 
     run(app, script)
+
+
+def test_timeline_progress_tracks_samples_including_idle_intervals(tmp_path):
+    path = tmp_path / "five.json"
+    with path.open("w") as stream:
+        for count in (105, 0, 0, 0, 3):
+            row = {"timestamp": 1, "pid": 7, "syscall_count": count, "syscall_errors": 0,
+                   "unmatched_exits": 0, "start_failures": 0,
+                   "syscall_duration_histogram": [count, 0, 0, 0, 0]}
+            print(json.dumps(row), file=stream)
+    app = PulseApp(Playback.for_replay(load(path)))
+
+    async def script(app, pilot):
+        track = app.query_one(SampleTrack)
+        await pilot.press("home")
+        await pilot.pause()
+        width = track.size.width
+        assert width > 5
+        for completed in range(1, 6):
+            if completed > 1:
+                await pilot.press("right")
+            bar, activity = track.render().plain.splitlines()
+            assert len(bar) == width
+            assert bar.index("●") + 1 == round(width * completed / 5)
+            assert len(activity) == bar.index("●") + 1
+            assert activity.count("█") == round(width / 5)
+            if 1 < completed < 5:
+                assert activity.endswith("·")
+        await pilot.click("#track", offset=(width // 2, 0))
+        assert app.pb.cursor == 2 and not app.pb.playing
+        await pilot.press("left")
+        assert track.render().plain.index("●") + 1 == round(width * 2 / 5)
+
+    run(app, script, size=(80, 24))
 
 
 @pytest.mark.parametrize("size", [(80, 24), (200, 60)])

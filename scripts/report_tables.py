@@ -6,7 +6,7 @@ Every number in the report comes from here, so the tables can be
 regenerated after a new campaign instead of being copied by hand.
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from itertools import product
 import json
 from pathlib import Path
@@ -37,7 +37,7 @@ def summarize(label):
     if path is None:
         return None
     samples = read_jsonl(path / "samples.jsonl")
-    events = read_jsonl(path / "events.jsonl")
+    events = read_jsonl(path / "events.jsonl") if "threshold_ns" in meta else []
     hist = [sum(s["syscall_duration_histogram"][i] for s in samples) for i in range(5)]
     calls = Counter()
     time_ns = Counter()
@@ -46,6 +46,7 @@ def summarize(label):
             calls[sc["name"]] += sc["count"]
             time_ns[sc["name"]] += sc["total_ns"]
     sched = [s["scheduler"] for s in samples if "scheduler" in s]
+    complete = len(sched) == len(samples)
     phases = Counter()
     for e in events:
         for k, v in e.get("phases", {}).items():
@@ -59,11 +60,12 @@ def summarize(label):
         start_failures=sum(s["start_failures"] for s in samples),
         hist=hist, by_name=calls, breakdown_calls=sum(calls.values()), time_by_name=time_ns,
         sched_samples=len(sched),
-        cpu_ns=sched[-1]["cpu_time_ns"] if sched else None,
-        blocked_ns=sum(x["blocked_ns"] for x in sched) if sched else None,
-        runnable_ns=sum(x["runnable_ns"] for x in sched) if sched else None,
-        switches=sum(x["context_switches"] for x in sched) if sched else None,
-        migrations=sum(x.get("migrations", 0) for x in sched) if sched else None,
+        cpu_ns=sched[-1]["cpu_time_ns"] if complete else None,
+        blocked_ns=sum(x["blocked_ns"] for x in sched) if complete else None,
+        runnable_ns=sum(x["runnable_ns"] for x in sched) if complete else None,
+        switches=sum(x["context_switches"] for x in sched) if complete else None,
+        migrations=(sum(x["migrations"] for x in sched)
+                    if complete and all("migrations" in x for x in sched) else None),
         events=events, event_phases=phases,
     )
 
@@ -88,11 +90,27 @@ def main():
         runs[("io-intensive", "net-iovec", r)] = summarize(f"io-intensive-net-iovec-{r}")
     missing = [f"{w}-{i}-{r}" for (w, i, r), s in runs.items() if s is None]
 
-    meta = next((s["meta"] for s in runs.values() if s), None)
-    if meta:
-        print(f"Environment `{meta['environment']}`, kernel `{meta['kernel']}`, "
-              f"revision `{meta['revision'][:12]}`, mode `{meta['mode']}`, "
-              f"threshold {meta.get('threshold_ns')} ns.\n")
+    groups = defaultdict(list)
+    by_workload = defaultdict(set)
+    for run in runs.values():
+        if run:
+            meta = run["meta"]
+            key = tuple(meta.get(k) for k in ("environment", "kernel", "revision",
+                                               "mode", "threshold_ns"))
+            groups[key].append(run)
+            by_workload[meta["workload"]].add(key)
+    print("### Recording sources\n")
+    print("| workload or run | runs | host | kernel | revision | mode | threshold ns |")
+    print("|---|---:|---|---|---|---|---:|")
+    for (host, kernel, rev, mode, threshold), group in groups.items():
+        labels = {}
+        for run in group:
+            workload = run["meta"]["workload"]
+            labels[workload if len(by_workload[workload]) == 1 else run["label"]] = None
+        short = rev[:12] + ("-dirty" if rev.endswith("-dirty") else "")
+        print(f"| {', '.join(labels)} | {len(group)} | `{host}` | `{kernel}` | `{short}` | "
+              f"{mode} | {threshold if threshold is not None else '-'} |")
+    print()
     if missing:
         print("Missing runs: " + ", ".join(missing) + "\n")
 
@@ -105,9 +123,8 @@ def main():
             print(f"| {w} | {i} | {r} | {ms(s['duration_ns'])} | {s['samples']} | "
                   f"{s['calls']} | {s['errors']} | {top(s['by_name'])} |")
 
-    print("\nPer-syscall names come from the optional breakdown. Samples whose breakdown")
-    print("disagreed with the mandatory totals omit it (noted in metadata), so names")
-    print("can undercount; `syscall_count` is always complete.\n")
+    print("\nPer-syscall names can undercount when the optional breakdown is absent. "
+          "The coverage table uses all matched calls as its denominator.\n")
     print("| run | calls | calls with a per-syscall breakdown |")
     print("|---|---:|---:|")
     for (w, i, r), s in runs.items():
@@ -124,14 +141,20 @@ def main():
             print(f"| {w} {i} {r} | " + " | ".join(cells) + " |")
 
     print("\n### Scheduler totals (whole lifetime)\n")
-    print("| run | cpu ms | cpu % of lifetime | blocked ms | runnable ms | "
+    print("| run | samples with scheduler | cpu ms | cpu % of lifetime | blocked ms | runnable ms | "
           "switch-outs | migrations |")
-    print("|---|---:|---:|---:|---:|---:|---:|")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|")
     for (w, i, r), s in runs.items():
-        if s and s["cpu_ns"] is not None:
-            print(f"| {w} {i} {r} | {ms(s['cpu_ns'])} | {pct(s['cpu_ns'], s['duration_ns'])} | "
+        if not s:
+            continue
+        coverage = f"{s['sched_samples']}/{s['samples']}"
+        if s["cpu_ns"] is None:
+            print(f"| {w} {i} {r} | {coverage} | - | - | - | - | - | - |")
+        else:
+            migrations = s["migrations"] if s["migrations"] is not None else "-"
+            print(f"| {w} {i} {r} | {coverage} | {ms(s['cpu_ns'])} | {pct(s['cpu_ns'], s['duration_ns'])} | "
                   f"{ms(s['blocked_ns'])} | {ms(s['runnable_ns'])} | {s['switches']} | "
-                  f"{s['migrations']} |")
+                  f"{migrations} |")
 
     print("\n### Slowest call per run (from slow_syscall events)\n")
     print("| run | syscall | start ms | duration ms | running | blocked | runnable | unknown |")

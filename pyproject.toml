@@ -25,6 +25,7 @@ module-root = ""
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [project.scripts]
 pulse = "pulse.cli:main"

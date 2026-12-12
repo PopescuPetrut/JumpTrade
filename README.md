@@ -1,6 +1,37 @@
 # eBPF Market Data Observer
 
-**PULSE team handoff** · [Start here for analysis and UI](docs/README.md) · [Architecture and six-hour plan](docs/architecture.md) · [Recording contract](docs/recording-schema.md)
+## Open PULSE from the ZIP
+
+Extract the entire archive. In the folder containing [REPORT.md](REPORT.md), run
+
+```bash
+bash run.sh
+```
+
+This builds the observer and workloads, runs the market-data UNIX socket pair, traces the producer and opens the terminal and web dashboards together. Enter your sudo password if prompted for the eBPF observer. **Enter** inspects the slowest call, **Esc** returns and **D** compares the fresh run with the submitted one. **Q** from the main screen stops both dashboards.
+
+On an Ubuntu VM, the live run needs `build-essential`, `clang`, `llvm`, `libbpf-dev`, `bpftool` and kernel BTF. The launcher uses Bazel if available. Otherwise, it builds the observer and the selected workload directly with the VM’s compilers. Both paths generate the eBPF headers from the running kernel. See [setup](#setup) for installation commands.
+
+The script tries to open a browser on the same machine. The terminal shows the URL throughout the session, usually [http://127.0.0.1:8000/](http://127.0.0.1:8000/). It chooses a free port if 8000 is busy. Use `bash run.sh --no-browser` to skip automatic browser launch.
+
+**Without an eBPF toolchain**, run `bash run.sh --replay`. Both dashboards open on the saved CPU-intensive UNIX consumer. The packaged ZIP supports offline replay on Ubuntu or WSL with standard CPython 3.12–3.14 on x86-64 or ARM64. If a normal build or capture fails, the script labels the fallback as saved replay and returns a failure status on exit. See [build prerequisites](#building-and-running) for fresh measurements.
+
+The submitted evidence stays in `results/`. New measurements from `bash run.sh` go into `run-results/`. Run `sha256sum --quiet -c results.sha256` in the extracted ZIP to verify every submitted file.
+
+### Open one dashboard separately
+
+| What to open | Command | First steps |
+|---|---|---|
+| Terminal dashboard | `python3 start.py tui` | Press **Enter** to inspect the long `readv` call. **Esc** returns. **3** opens the timeline and **D** compares UNIX with TCP. **Q** quits. |
+| Web dashboard | `python3 start.py web` | Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) on the same machine. Select a workload to inspect it. **Ctrl+C** stops the server. |
+
+For a different standalone web port, run `python3 start.py web --port 0` and open the printed URL.
+
+A GitHub source ZIP omits the bundled dependencies. The same commands set up a local `.venv` on first use with internet access and either `uv` or Python 3.12+ with `venv`. On Ubuntu the latter is available via `sudo apt install python3-venv`.
+
+To **capture a new program**, follow the [eBPF setup](#building-and-running) and run `python3 start.py profile`. For the course workload pairs, use [run.sh](#build-and-run).
+
+[Report and design](REPORT.md) · [Analysis and UI](docs/README.md) · [Recording contract](docs/recording-schema.md)
 
 ## Objectives
 
@@ -140,7 +171,7 @@ Run the experiments inside the Ubuntu 26.04 course VM linked in the [official se
 
 ### Setup
 
-The VM does not come with the eBPF toolchain or with Bazel, so install them once:
+For live measurements on a fresh VM, install the eBPF toolchain once. The full campaign and Bazel tests also use Bazel.
 
 1. Install the compiler, `libbpf` and `bpftool`:
 
@@ -151,7 +182,7 @@ The VM does not come with the eBPF toolchain or with Bazel, so install them once
 
    `clang` compiles the kernel side to BPF bytecode, `bpftool` generates `vmlinux.h` and the skeleton headers, and `libbpf-dev` provides the library the user side links against.
 
-1. Install Bazel through [Bazelisk](https://github.com/bazelbuild/bazelisk), which downloads the Bazel version pinned in `.bazelversion` on first use:
+1. For the full build, install Bazel through [Bazelisk](https://github.com/bazelbuild/bazelisk), which downloads the Bazel version pinned in `.bazelversion` on first use.
 
    ```console
    ARCH=$(dpkg --print-architecture)    # amd64, or arm64 on Apple Silicon
@@ -163,7 +194,7 @@ The VM does not come with the eBPF toolchain or with Bazel, so install them once
 1. Check that everything is in place:
 
    ```console
-   bazel version
+   bazel version                 # for the full build
    clang --version
    sudo bpftool version
    ls /sys/kernel/btf/vmlinux    # the kernel must expose BTF type information
@@ -183,7 +214,7 @@ Run a workload together with the observer:
 ./run.sh <market-data|cpu-intensive|io-intensive> <shm|unix|net> [consumer|producer]
 ```
 
-The script builds everything, starts the producer and the consumer, attaches the observer to the chosen process (`consumer` by default) and writes one JSON object per second to `results/<workload>-<ipc>-<role>.json`.
+The script builds the programs, starts the producer and the consumer, attaches the observer to the chosen process (`consumer` by default) and writes one JSON object per second. A named workload writes `results/<workload>-<ipc>-<role>.json` in a source checkout. In the submission ZIP, the presence of `results.sha256` routes named workloads to `run-results/` as well.
 Use these files for the analysis in `REPORT.md`.
 
 You can also run the binaries by hand (the producer must start first and input files are opened relative to the variant directory):

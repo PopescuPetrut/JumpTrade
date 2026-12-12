@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -81,6 +82,8 @@ static int blocked(void)
 static int runnable(void)
 {
 	pid_t contenders[CONTENDERS];
+	pid_t parent = getpid();
+	int started = 0;
 	int cpu = pin_to_last_cpu();
 
 	if (cpu < 0) {
@@ -92,23 +95,31 @@ static int runnable(void)
 	for (int i = 0; i < CONTENDERS; i++) {
 		contenders[i] = fork();
 		if (contenders[i] == 0) {
+			/* The probe may be interrupted between fork and prctl. */
+			if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent)
+				_exit(1);
+			alarm(60);
 			for (;;)
 				sink++;
 		}
 		if (contenders[i] < 0) {
 			perror("fork");
-			return 1;
+			goto cleanup;
 		}
+		started++;
 	}
 	if (setpriority(PRIO_PROCESS, 0, 19))
 		perror("setpriority");
 	sleep_ns(100000000L); /* let the contenders saturate the CPU */
 	for (int i = 0; i < SHORT_SLEEPS; i++)
 		sleep_ns(1000000L);
-	for (int i = 0; i < CONTENDERS; i++) {
+cleanup:
+	for (int i = 0; i < started; i++) {
 		kill(contenders[i], SIGKILL);
 		waitpid(contenders[i], NULL, 0);
 	}
+	if (started != CONTENDERS)
+		return 1;
 	fprintf(stderr, "probe: ran on CPU %d with %d contenders\n", cpu, CONTENDERS);
 	return 0;
 }

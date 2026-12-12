@@ -7,7 +7,35 @@
 #define DURATION_BINS 64
 #define SYSCALL_LIMIT 512
 
+/* Called only on an exit with no entry for the current thread. Syscall
+ * numbers come from the native ABI via the loader. */
+static inline int child_clone_return(long nr, long ret, int worker,
+				     long clone_nr, long clone3_nr)
+{
+	return worker && ret == 0 && (nr == clone_nr || nr == clone3_nr);
+}
+
+/* Phases are used both by event clocks and by interval accounting. */
+#define PHASE_RUNNING 0
+#define PHASE_RUNNABLE 1
+#define PHASE_BLOCKED 2
+#define PHASE_UNKNOWN 3
+#define SCHED_PHASES 4
+#define NO_PHASE SCHED_PHASES
+
+/* Each transition at t contributes -t when entering a phase and +t
+ * when leaving it. Open threads contribute +boundary at snapshot time.
+ * Unsigned modular arithmetic lets the two halves live on different CPUs. */
+struct sched_totals {
+	__u64 ns[SCHED_PHASES];
+	__u64 open[SCHED_PHASES];
+	__u64 switches;
+	__u64 migrations;
+	__u64 uncertain;
+};
+
 struct syscall_stats {
+	struct sched_totals sched;
 	/* Completed syscalls, bucketed by duration. */
 	__u64 duration_hist[SYSCALL_HIST_BUCKETS];
 	/* Negative return values. */
@@ -30,6 +58,15 @@ struct syscall_stats {
 	__u64 fault_hist[SYSCALL_HIST_BUCKETS];
 };
 
+/* Two cumulative banks. Only one can be changing after the cutoff.
+ * The high bit of the published cutoff selects the bank ending there. */
+#define BANK_BIT (1ULL << 63)
+#define TIME_MASK (BANK_BIT - 1)
+struct cpu_stats {
+	__u64 writers;
+	struct syscall_stats bank[2];
+};
+
 struct syscall_detail {
 	__u64 count;
 	__u64 errors;
@@ -42,13 +79,6 @@ struct interval_detail {
 	struct syscall_detail calls[SYSCALL_LIMIT];
 };
 
-/* Scheduler phases. Index order is part of the binary layout. */
-#define PHASE_RUNNING 0
-#define PHASE_RUNNABLE 1
-#define PHASE_BLOCKED 2
-#define PHASE_UNKNOWN 3
-#define SCHED_PHASES 4
-
 /* One tracked thread, keyed by its kernel TID. */
 struct thread_sched {
 	__u64 last_ns; /* time of the last transition */
@@ -57,15 +87,6 @@ struct thread_sched {
 	__u64 migrations;
 	__u32 state; /* PHASE_* */
 	__u32 reserved;
-};
-
-/* Totals of exited threads plus health counters for the whole process. */
-struct sched_totals {
-	__u64 generation; /* bumped when a thread moves here from the map */
-	__u64 ns[SCHED_PHASES];
-	__u64 switches;
-	__u64 migrations;
-	__u64 untracked; /* target threads that could not be registered */
 };
 
 /* Value of syscall_start: entry time plus the thread's scheduler clock. */

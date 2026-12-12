@@ -35,6 +35,49 @@ static __always_inline void sched_init(struct thread_sched *t, __u64 now,
 	t->reserved = 0;
 }
 
+/* Exits exactly at the boundary belong to the closing interval. */
+static __always_inline __u32 sample_bank(__u64 boundary, __u64 now)
+{
+	return (boundary >> 63) ^ (now > (boundary & TIME_MASK));
+}
+
+/* Process accounting is independent of the lifetime of the TID record.
+ * Closing the last span on exit is the only transfer required. */
+static __always_inline void sched_transition(struct sched_totals *sum,
+					    __u32 from, __u32 to, __u64 now)
+{
+	if (from < SCHED_PHASES) {
+		sum->ns[from] += now;
+		sum->open[from]--;
+	}
+	if (to < SCHED_PHASES) {
+		sum->ns[to] -= now;
+		sum->open[to]++;
+	}
+}
+
+static __always_inline void sched_merge(struct sched_totals *a,
+				       const struct sched_totals *b)
+{
+	for (int i = 0; i < SCHED_PHASES; i++) {
+		a->ns[i] += b->ns[i];
+		a->open[i] += b->open[i];
+	}
+	a->switches += b->switches;
+	a->migrations += b->migrations;
+	a->uncertain += b->uncertain;
+}
+
+static __always_inline int sched_at(struct sched_totals *sum, __u64 boundary)
+{
+	for (int i = 0; i < SCHED_PHASES; i++) {
+		if (sum->open[i] > 16384)
+			return 0;
+		sum->ns[i] += sum->open[i] * boundary;
+	}
+	return !sum->uncertain && !sum->ns[PHASE_UNKNOWN];
+}
+
 /* Close the open span at now. Reversed timestamps are ignored. */
 static __always_inline void sched_charge(struct thread_sched *t, __u64 now)
 {

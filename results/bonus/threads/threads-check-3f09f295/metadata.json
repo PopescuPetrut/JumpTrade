@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "run_id": "threads-check-3f09f295",
+  "workload": "threads-probe",
+  "ipc": "none",
+  "role": "other",
+  "revision": "1d23145feca90a0d66e0dc312e96264c5af8696a-dirty",
+  "environment": "racheta",
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "mode": "full",
+  "capture": "launch",
+  "status": "complete",
+  "exec_seen": true,
+  "exit_seen": true,
+  "threshold_ns": 1000000,
+  "notes": [
+    "scripts/correctness_check.py threads"
+  ],
+  "pid": 87824,
+  "eligible_events": 123,
+  "dropped_events": 0,
+  "duration_ns": 49051765132
+}

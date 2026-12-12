@@ -40,6 +40,7 @@ MAX_POINTERS = 3  # evidence samples cited per finding
 
 SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2}
 SYNC_CALLS = {"fsync", "fdatasync", "sync", "syncfs", "sync_file_range", "msync"}
+SLEEP_CALLS = {"nanosleep", "clock_nanosleep", "clock_nanosleep_time64"}
 
 
 def _finding(title, severity, evidence, explanation, alternatives, next_experiment):
@@ -122,6 +123,16 @@ def _event_finding(rec: Recording, event: Event) -> dict[str, Any]:
             "Totals do not show the order of transitions.",
             ["Several short waits of different kinds"],
             "Repeat to see whether one phase becomes dominant.")
+
+    if name == "blocked" and call in SLEEP_CALLS:
+        return _finding(
+            "Timed sleep", "info",
+            [f"{base}/syscall", f"{base}/duration_ns", f"{base}/phases/blocked_ns"],
+            "The program requested a timer wait. Spending most of this call blocked "
+            "is expected for a sleep.",
+            ["Deliberate delay", "Retry backoff or rate limiting"],
+            "Compare the measured time with the delay requested by the program. "
+            "Check time waiting for CPU if it woke up late.")
 
     title, alternatives, experiment = _PHASE_TEXT[name]
     if name == "blocked" and call in SYNC_CALLS:

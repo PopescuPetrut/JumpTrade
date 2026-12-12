@@ -30,6 +30,7 @@ STATIC_FILES = {"/": "index.html", "/index.html": "index.html",
 
 class Handler(BaseHTTPRequestHandler):
     library: Library  # set on the subclass made by make_server
+    quiet = False
     server_version = "pulse-web"
 
     def do_GET(self):  # noqa: N802 (http.server naming)
@@ -79,19 +80,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def log_message(self, fmt, *args):  # quieter than the default
-        if not self.path.startswith("/api/runs/"):
+        if not self.quiet and not self.path.startswith("/api/runs/"):
             sys.stderr.write(f"{self.address_string()} {fmt % args}\n")
 
 
-def make_server(results: str | Path, host: str = "127.0.0.1", port: int = 8000):
-    handler = type("PulseHandler", (Handler,), {"library": Library(results)})
+def make_server(results: str | Path, host: str = "127.0.0.1", port: int = 8000, *,
+                session_run: Path | None = None, quiet: bool = False):
+    handler = type("PulseHandler", (Handler,),
+                   {"library": Library(results, session_run), "quiet": quiet})
     return ThreadingHTTPServer((host, port), handler)
 
 
 def serve(results: str | Path, host: str, port: int) -> int:
     server = make_server(results, host, port)
     print(f"PULSE web: http://{host}:{server.server_address[1]}/  (results: {results})")
-    print("Ctrl-C to stop.")
+    print("Ctrl-C to stop.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

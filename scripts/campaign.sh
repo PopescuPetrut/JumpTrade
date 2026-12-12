@@ -3,8 +3,7 @@
 #   scripts/campaign.sh                 all 18 runs + io-intensive net-iovec
 #   scripts/campaign.sh market-data     only one workload
 # Stops at the first failure; rerun with the missing workload afterwards.
-# Writes results/campaign/<timestamp>/ with the log, provenance and updates.log
-# copies.
+# Writes campaign/<timestamp>/ under the active results directory.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -12,15 +11,17 @@ cd "$root"
 workloads=("${@:-market-data cpu-intensive io-intensive}")
 read -r -a workloads <<<"${workloads[*]}"
 stamp=$(date +%Y%m%d-%H%M%S)
-out="results/campaign/$stamp"
-mkdir -p "$out"
+results=$(python3 -c 'from scripts.run_workload import output_root; print(output_root().name)')
+out="$results/campaign/$stamp"
+mkdir -p "$results/campaign"
+mkdir "$out"
 exec > >(tee -a "$out/log.txt") 2>&1
 
 provenance() {
 	echo "== $1: $(date -Is)"
 	echo "host $(hostname) kernel $(uname -r) cpus $(nproc)"
-	git rev-parse HEAD
-	git status --short
+	python3 -c 'from scripts.run_workload import source_revision; print(source_revision())'
+	if [[ -e .git ]]; then git status --short; fi
 }
 provenance start >"$out/provenance.txt"
 
@@ -30,10 +31,7 @@ python3 -B scripts/smoke_observer.py
 
 run() {
 	printf '\n### %s %s %s\n' "$1" "$2" "$3"
-	./run.sh "$1" "$2" "$3"
-	python3 -B docs/validate.py "results/$1-$2-$3.json"
-	# Consumers truncate the log, so keep each run's copy.
-	if [ -f updates.log ]; then cp updates.log "$out/$1-$2-$3.updates.log"; fi
+	bash run.sh "$1" "$2" "$3" --campaign-dir "$out"
 	sudo -v
 }
 
@@ -51,5 +49,6 @@ for workload in "${workloads[@]}"; do
 done
 
 provenance end >>"$out/provenance.txt"
-python3 -B scripts/campaign_check.py
+python3 -B scripts/campaign_check.py --strict --manifest "$out/runs.jsonl" \
+    --iovec --workloads "${workloads[@]}"
 echo "Campaign log: $out"

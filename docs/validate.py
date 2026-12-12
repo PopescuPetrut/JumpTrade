@@ -1,5 +1,6 @@
 """Check saved PULSE v1 recordings. Defaults to the synthetic UI fixtures."""
 
+import argparse
 import json
 import math
 import sys
@@ -12,9 +13,13 @@ from jsonpointer import resolve_pointer, JsonPointerException
 
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parent))
+from pulse.core.quality import (  # noqa: E402
+    BUCKET_LIMITS_NS as BUCKET_LIMITS, event_boundary_mismatches, scheduler_mismatches,
+)
+
 SCHEMA = json.loads((ROOT / "pulse-v1.schema.json").read_text(encoding="utf-8"))
 Draft202012Validator.check_schema(SCHEMA)
-BUCKET_LIMITS = (10_000, 100_000, 1_000_000, 10_000_000)
 
 
 def check(condition, message):
@@ -77,7 +82,7 @@ def check_events(meta, events, histogram):
             check(sum(event["phases"][key] for key in keys) == duration, "phase total")
 
 
-def validate(directory):
+def validate(directory, *, strict=False, quiet=False):
     meta = parse((directory / "metadata.json").read_text(encoding="utf-8"), "metadata")
     samples = list(lines(directory / "samples.jsonl", "sample"))
     check(meta["status"] in ("complete", "partial"), "expected a finalized recording")
@@ -135,6 +140,19 @@ def validate(directory):
     if enabled:
         check_events(meta, events, histogram)
 
+    issues = []
+    bad = scheduler_mismatches(meta, samples)
+    if bad:
+        issues.append(f"scheduler time differs from elapsed in {len(bad)} samples {bad}")
+    boundaries = event_boundary_mismatches(meta, samples, events)
+    if boundaries:
+        issues.append(f"event histogram mismatch at sample ends {sorted(boundaries)}")
+    if issues:
+        message = f"{directory}: " + ", ".join(issues)
+        if strict:
+            raise ValueError(message)
+        print(f"WARNING: {message}", file=sys.stderr)
+
     recording = {"metadata": meta, "samples": samples, "events": events}
     for name, source in (("analysis.json", "local"), ("ai-analysis.json", "ai")):
         path = directory / name
@@ -146,7 +164,9 @@ def validate(directory):
         for finding in report["findings"]:
             for pointer in finding["evidence"]:
                 resolve_pointer(recording, pointer)
-    print(f"{directory}: OK (calls={calls}, detailed events={len(events)})")
+    if not quiet:
+        print(f"{directory}: OK (calls={calls}, detailed events={len(events)})")
+    return recording
 
 
 def validate_grading(path):
@@ -159,18 +179,22 @@ def validate_grading(path):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--strict", action="store_true",
+                        help="fail on inconsistent scheduler or event windows")
+    parser.add_argument("paths", type=Path, nargs="*")
+    args = parser.parse_args()
     fixtures = ROOT / "fixtures"
     try:
-        if len(sys.argv) > 1:
-            for arg in sys.argv[1:]:
-                path = Path(arg)
+        if args.paths:
+            for path in args.paths:
                 if path.is_file():
                     validate_grading(path)
                 else:
-                    validate(path)
+                    validate(path, strict=args.strict)
         else:
             for name in ("blocked", "runnable"):
-                validate(fixtures / name)
+                validate(fixtures / name, strict=args.strict)
             parse((fixtures / "comparison.json").read_text(encoding="utf-8"), "comparison")
             print("comparison: OK")
     except (ValueError, OSError, ValidationError, JsonPointerException) as error:

@@ -111,3 +111,14 @@ def test_invalid_recording_is_reported_not_drawn(results, server):
     status, _, body = get(server + "/api/runs/demo-blocked")
     assert status == 422
     assert "error" in json.loads(body)
+
+
+def test_bonus_capture_discovery_and_duplicate_precedence(results):
+    bonus = results / "bonus"
+    bonus.mkdir()
+    shutil.move(results / "recordings/demo-blocked", bonus / "demo-blocked")
+    shutil.copytree(FIXTURES / "runnable", bonus / "demo-runnable")
+    lib = Library(results)
+    assert [r["run_id"] for r in lib.runs()] == ["demo-blocked", "demo-runnable"]
+    assert lib.recording("demo-blocked").path == bonus / "demo-blocked"
+    assert lib.path_of("demo-runnable") == results / "recordings/demo-runnable"

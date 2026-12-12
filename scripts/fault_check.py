@@ -34,7 +34,7 @@ def check_faults(sudo):
     work = Path(tempfile.mkdtemp(prefix="faults-", dir=ROOT / "results" / "checks"))
     recording = record("faults", sudo, [str(work)])
     print(f"  recording: {recording.relative_to(ROOT)}")
-    valid = subprocess.run([sys.executable, "-B", str(ROOT / "docs/validate.py"),
+    valid = subprocess.run([sys.executable, "-B", str(ROOT / "docs/validate.py"), "--strict",
                             str(recording)], capture_output=True, text=True)
     print("  validator:", (valid.stdout or valid.stderr).strip())
     problems = [] if valid.returncode == 0 else ["validator failed"]

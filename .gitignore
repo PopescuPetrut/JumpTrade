@@ -10,4 +10,8 @@ bazel-*
 .pytest_cache/
 *.egg-info/
 results/checks/
+run-results/
 updates.log
+
+# Local programs can print private application data.
+results/recordings/exec-*/

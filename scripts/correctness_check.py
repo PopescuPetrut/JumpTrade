@@ -15,8 +15,9 @@ threads  TODO 4. `calib threads 90` starts 18,000 short threads, one at a
          `syscall_start` (16,384 entries) and the map would fill up after
          16,384 threads: `start_failures` would then become non-zero. The
          same holds for the scheduler state (`sched_threads`, 16,384).
-         Expect 0 start failures, 0 unmatched exits, exactly 18,000 getpid
-         calls and scheduler totals in every sample. Output goes to
+         Expect 0 start failures, 0 unmatched exits, 18,000 successful parent
+         calls to clone/clone3, 18,001 getpid calls (including the launch
+         banner) and scheduler totals in every sample. Output goes to
          results/bonus/threads/.
 """
 
@@ -31,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.compare_strace import recorded_calls, traced_calls  # noqa: E402
-from scripts.run_workload import DELAY, capture  # noqa: E402
+from scripts.run_workload import DELAY, capture, source_revision  # noqa: E402
 from scripts.sched_check import ROOT, load, record  # noqa: E402
 
 OBSERVER = ROOT / "bazel-bin/observer/observer"
@@ -41,7 +42,8 @@ THREADS, MAP_ENTRIES = 18_000, 16_384
 
 
 def validate(recording):
-    run = subprocess.run([sys.executable, "-B", str(ROOT / "docs/validate.py"), str(recording)],
+    run = subprocess.run([sys.executable, "-B", str(ROOT / "docs/validate.py"),
+                          "--strict", str(recording)],
                          capture_output=True, text=True)
     print("  validator:", (run.stdout or run.stderr).strip())
     return [] if run.returncode == 0 else ["validator failed"]
@@ -59,8 +61,7 @@ def check_strace(sudo):
     recording.mkdir()
     metadata = dict(
         schema_version=1, run_id=run_id, workload="market-data", ipc="shm", role="consumer",
-        revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT,
-                                         text=True).strip(),
+        revision=source_revision(),
         environment=platform.node(), kernel=platform.release(), mode="full",
         capture="launch", status="recording", exec_seen=False, exit_seen=False,
         launch_delay_ns=int(DELAY * 1e9), threshold_ns=0,
@@ -111,9 +112,12 @@ def check_threads(sudo):
     unmatched = sum(s["unmatched_exits"] for s in samples)
     getpid = sum(r["count"] for s in samples for r in s.get("syscalls", [])
                  if r["name"] == "getpid")
+    parents = sum(r["count"] - r["errors"] for s in samples for r in s.get("syscalls", [])
+                  if r["name"] in ("clone", "clone3"))
     without_sched = sum("scheduler" not in s for s in samples)
     print(f"  {len(samples)} samples, {sum(s['syscall_count'] for s in samples)} calls,"
-          f" getpid {getpid} (threads {THREADS}, map size {MAP_ENTRIES})")
+          f" getpid {getpid}, successful clones {parents} (threads {THREADS},"
+          f" map size {MAP_ENTRIES})")
     print(f"  start_failures {start_failures}, unmatched_exits {unmatched},"
           f" samples without scheduler totals {without_sched}")
     if THREADS <= MAP_ENTRIES:
@@ -122,8 +126,11 @@ def check_threads(sudo):
         problems.append(f"{start_failures} start failures: entries leaked")
     if unmatched:
         problems.append(f"{unmatched} unmatched exits")
-    if getpid != THREADS:
-        problems.append(f"getpid {getpid} != {THREADS}")
+    if parents != THREADS:
+        problems.append(f"successful parent clone calls {parents} != {THREADS}")
+    expected = THREADS + 1  # calib prints its own PID once before the loop
+    if getpid != expected:
+        problems.append(f"getpid {getpid} != {expected}")
     if without_sched:
         problems.append(f"{without_sched} samples without scheduler totals")
     return problems

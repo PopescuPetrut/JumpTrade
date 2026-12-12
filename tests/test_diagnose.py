@@ -50,6 +50,24 @@ def test_slow_call_outside_window_is_not_explained():
     assert_valid(rec, result)
 
 
+@pytest.mark.parametrize("fixture", ["blocked", "runnable"])
+def test_sleep_diagnosis_depends_on_phase(fixture, tmp_path):
+    copy = tmp_path / "rec"
+    shutil.copytree(FIXTURES / fixture, copy)
+    for name in ("samples.jsonl", "events.jsonl"):
+        path = copy / name
+        path.write_text(path.read_text().replace('"fsync"', '"clock_nanosleep"'))
+    rec = load(copy)
+    result = analyze(rec)
+    assert_valid(rec, result)
+    (finding,) = result["findings"]
+    if fixture == "blocked":
+        assert finding["title"] == "Timed sleep" and finding["severity"] == "info"
+        assert "/events/0/syscall" in finding["evidence"]
+    else:
+        assert "waiting for CPU" in finding["title"] and finding["severity"] == "warning"
+
+
 def test_event_without_phases_stays_unexplained(tmp_path):
     copy = tmp_path / "rec"
     shutil.copytree(FIXTURES / "blocked", copy)

@@ -1,5 +1,7 @@
 # PULSE web
 
+Din folderul dezarhivat rulează `python3 start.py web` și deschide [http://127.0.0.1:8000/](http://127.0.0.1:8000/). Dacă portul e ocupat, folosește `python3 start.py web --port 0` și deschide adresa afișată. Oprește serverul cu **Ctrl+C**.
+
 ```bash
 uv run pulse web                 # http://127.0.0.1:8000/ , citește results/
 uv run pulse web --port 8765 --results results

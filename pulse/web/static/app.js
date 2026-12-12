@@ -313,6 +313,7 @@ async function renderOverview(token) {
   if (token !== renderToken) return;
   const byKey = new Map(matrix.cells.map((c) => [`${c.workload}|${c.ipc}|${c.role}`, c]));
   const graded = list.filter((r) => r.graded);
+  const selected = list.find((r) => r.selected);
   const envs = [...new Set(graded.map((r) => `${r.environment} · ${r.kernel}`))];
   const total = matrix.cells.reduce((a, c) => a + c.calls, 0);
 
@@ -339,7 +340,9 @@ async function renderOverview(token) {
   app.replaceChildren(
     rise(h("div", { class: "ward-head" }, h("h2", {}, "Overview"),
       h("p", {}, `${matrix.cells.length} runs, ${fmtInt(total)} syscalls. Each line is syscalls per interval (about 1 s), scaled to its own peak.`)), 0),
-    rise(h("div", { class: "ward-env" }, envs.join("   ·   ")), 1),
+    rise(h("div", { class: "ward-env" }, envs.join("   ·   "),
+      selected && h("a", { class: "session-run", href: `#/run/${encodeURIComponent(selected.run_id)}` },
+        `Open terminal ${selected.graded ? "replay" : "capture"}  ·  ${selected.workload} / ${selected.ipc} / ${selected.role} →`)), 1),
     head, ...rows,
     rise(keys(matrix.buckets.map((b, i) => [bucketCls(i), b])), 4));
 }

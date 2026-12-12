@@ -5,7 +5,7 @@
 
 `probe loop N OUT` makes N empty syscalls (getpid) and times them with the
 vDSO clock, so the timing itself adds no syscalls. Configurations run
-interleaved (A B C D A B C D ...), so drift in machine state hits all
+interleaved (A B C D E A B C D E ...), so drift in machine state hits all
 of them alike:
 
   none        no observer (baseline)
@@ -36,6 +36,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.run_workload import source_revision  # noqa: E402
 from scripts.sched_check import OBSERVER, PROBE, ROOT, start_stopped  # noqa: E402
 
 CALLS = 3_000_000
@@ -51,6 +52,7 @@ def attach(sudo, pid, threshold):
     if not select.select([observer.stdout], [], [], 15)[0] or \
             observer.stdout.readline() != b"READY\n":
         observer.kill()
+        observer.wait()
         raise RuntimeError("observer failed to confirm attachment")
     return observer
 
@@ -83,7 +85,7 @@ def run_once(config, sudo, work):
             except subprocess.TimeoutExpired:
                 observer.kill()
                 status = observer.wait()
-            if status != 0 and config != "full-other":
+            if status != 0:
                 raise RuntimeError(f"observer exited {status} under {config}")
     return result["ns"] / result["calls"]
 
@@ -95,6 +97,8 @@ def main():
                         help="file name under results/bonus/ (default overhead.json)")
     args = parser.parse_args()
     rounds = args.rounds
+    if rounds < 1:
+        parser.error("--rounds must be positive")
     subprocess.run(["bazel", "build", "//observer:observer", "//schedprobe:probe"],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     sudo = []
@@ -125,8 +129,7 @@ def main():
     report = {
         "calls_per_run": CALLS, "rounds": rounds, "threshold_ns": THRESHOLD_NS,
         "environment": platform.node(), "kernel": platform.release(),
-        "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT,
-                                            text=True).strip(),
+        "revision": source_revision(),
         "configs": summary,
     }
     path = ROOT / "results" / "bonus" / args.name

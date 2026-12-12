@@ -1,6 +1,6 @@
 """Verify scheduler phases on a live kernel with a target of known behaviour.
 
-    python3 scripts/sched_check.py            # both cases, prompts for sudo
+    python3 scripts/sched_check.py            # all cases, prompts for sudo
     python3 scripts/sched_check.py blocked
 
 Launches schedprobe/probe through the same stopped-target protocol as
@@ -11,10 +11,14 @@ the phases say what the probe did:
             and a later 2.2 s compute loop shows as CPU time (no syscalls)
   runnable  1 ms sleeps on a CPU shared with three busy processes spend a
             large share runnable, and interval runnable time is non-zero
+  cutoff    record every exit in 10 ms windows for 1 s of a longer target
 
 Recordings go to results/checks/, away from the graded results.
 """
 
+from bisect import bisect_left
+from collections import Counter
+from contextlib import suppress
 import json
 import os
 import platform
@@ -27,7 +31,9 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.run_workload import ROOT, save_stream, stream_rows, write_metadata  # noqa: E402
+from scripts.run_workload import (  # noqa: E402
+    ROOT, save_stream, source_revision, stream_rows, write_metadata,
+)
 
 PROBE = ROOT / "bazel-bin/schedprobe/probe"
 OBSERVER = ROOT / "bazel-bin/observer/observer"
@@ -36,7 +42,7 @@ THRESHOLD_NS = 1_000_000  # 1 ms: the probe's interesting calls are longer
 
 def start_stopped(argv):
     child = subprocess.Popen(["/bin/sh", "-c", 'kill -STOP $$; exec "$@"', "launcher", *argv],
-                             stdout=subprocess.DEVNULL)
+                             stdout=subprocess.DEVNULL, start_new_session=True)
     _, status = os.waitpid(child.pid, os.WUNTRACED)
     if not os.WIFSTOPPED(status):
         raise RuntimeError("probe exited before synchronization")
@@ -47,20 +53,24 @@ def record(mode, sudo, args=(), argv=None, timeout=60):
     run_id = f"{mode}-check-{uuid.uuid4().hex[:8]}"
     recording = ROOT / "results" / "checks" / run_id
     recording.mkdir(parents=True)
-    probe = start_stopped(argv or [str(PROBE), mode, *args])
     meta = dict(
         schema_version=1, run_id=run_id, workload=f"{mode}-probe", ipc="none", role="other",
-        pid=probe.pid, revision=subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        revision=source_revision(),
         environment=platform.node(), kernel=platform.release(), mode="full",
         capture="launch", status="recording", exec_seen=False, exit_seen=False,
-        threshold_ns=THRESHOLD_NS, notes=[f"scripts/{Path(sys.argv[0]).name} {mode}"],
+        threshold_ns=0 if mode == "cutoff" else THRESHOLD_NS,
+        notes=[f"scripts/{Path(sys.argv[0]).name} {mode}"],
     )
-    write_metadata(recording, meta)
-    command = [*sudo, str(OBSERVER), str(probe.pid), "--wait-exec",
-               "--threshold-ns", str(THRESHOLD_NS)]
-    observer = subprocess.Popen(command, stdout=subprocess.PIPE, bufsize=0)
+    probe = start_stopped(argv or [str(PROBE), mode, *args])
+    meta["pid"] = probe.pid
+    observer = None
     try:
+        write_metadata(recording, meta)
+        command = [*sudo, str(OBSERVER), str(probe.pid), "--wait-exec",
+                   "--threshold-ns", str(meta["threshold_ns"])]
+        if mode == "cutoff":
+            command += ["--interval-ms", "10", "--duration-s", "1"]
+        observer = subprocess.Popen(command, stdout=subprocess.PIPE, bufsize=0)
         pipe = observer.stdout
         if not select.select([pipe], [], [], 15)[0] or pipe.readline() != b"READY\n":
             raise RuntimeError("observer failed to confirm attachment (see stderr above)")
@@ -69,15 +79,20 @@ def record(mode, sudo, args=(), argv=None, timeout=60):
                                meta, recording)
         if observer.wait(timeout=5) != 0 or probe.wait(timeout=5) != 0:
             raise RuntimeError("observer or probe failed")
-        meta.update(exit_seen=True, duration_ns=duration, status="complete")
+        timed = mode == "cutoff"
+        meta.update(exit_seen=not timed, duration_ns=duration,
+                    status="partial" if timed else "complete")
     except BaseException as error:
         meta.update(status="failed", notes=[str(error) or "interrupted"])
         raise
     finally:
-        for proc in (probe, observer):
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
+        if probe.poll() is None:
+            with suppress(ProcessLookupError):
+                os.killpg(probe.pid, signal.SIGKILL)
+            probe.wait()
+        if observer is not None and observer.poll() is None:
+            observer.kill()
+            observer.wait()
         write_metadata(recording, meta)
         (recording / "grading.tmp").unlink(missing_ok=True)
     return recording
@@ -118,9 +133,13 @@ def check_blocked(samples, events):
 
 
 def check_runnable(samples, events):
-    sleeps = [e for e in events if "sleep" in e["syscall"] and "phases" in e]
-    if len(sleeps) < 20:
-        return [f"only {len(sleeps)} short sleeps with phases (need >= 20)"]
+    sleeps = sorted((e for e in events if "sleep" in e["syscall"]),
+                    key=lambda e: e["start_ns"])
+    if not sleeps or sleeps[0]["duration_ns"] < 100_000_000:
+        return ["missing 100 ms warm-up sleep"]
+    sleeps = sleeps[1:]
+    if len(sleeps) != 100 or any("phases" not in e for e in sleeps):
+        return ["expected 100 timed sleeps with phases after warm-up"]
     total = sum(e["duration_ns"] for e in sleeps)
     phases = {p: sum(e["phases"][f"{p}_ns"] for e in sleeps)
               for p in ("running", "blocked", "runnable", "unknown")}
@@ -136,8 +155,37 @@ def check_runnable(samples, events):
     return problems
 
 
+def check_cutoff(samples, events):
+    problems = []
+    if sum(s["elapsed_ns"] for s in samples) != 1_000_000_000:
+        problems.append("expected exactly one second of coverage")
+    if len(samples) < 2 or not events:
+        problems.append("expected events across multiple intervals")
+    if len(events) != sum(s["syscall_count"] for s in samples):
+        problems.append("threshold zero must capture every matched exit")
+    if any("duration_bins" not in s or "syscalls" not in s for s in samples):
+        problems.append("incomplete syscall breakdown")
+    # Equal-sized calls can trade places without changing the coarse bins.
+    # At threshold zero we can also reconcile per-name times independently.
+    ends = [s["start_ns"] + s["elapsed_ns"] for s in samples]
+    timed = Counter()
+    for event in events:
+        index = bisect_left(ends, event["start_ns"] + event["duration_ns"])
+        timed[index, event["syscall"]] += event["duration_ns"]
+    expected = Counter({(i, row["name"]): row["total_ns"]
+                        for i, sample in enumerate(samples) for row in sample.get("syscalls", [])})
+    if timed != expected:
+        problems.append("per-syscall time differs from saved events across sample boundaries")
+    if any(s["start_failures"] or s["unmatched_exits"] for s in samples):
+        problems.append("unpaired syscalls")
+    return problems
+
+
 def main():
-    modes = sys.argv[1:] or ["blocked", "runnable"]
+    checks = {"blocked": check_blocked, "runnable": check_runnable, "cutoff": check_cutoff}
+    modes = sys.argv[1:] or list(checks)
+    if any(mode not in checks for mode in modes):
+        sys.exit(f"usage: {sys.argv[0]} [blocked|runnable|cutoff]...")
     subprocess.run(["bazel", "build", "//observer:observer", "//schedprobe:probe"],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     sudo = []
@@ -147,9 +195,13 @@ def main():
     failed = False
     for mode in modes:
         print(f"\n== {mode} ==")
-        recording = record(mode, sudo)
+        argv = None
+        if mode == "cutoff":
+            argv = [sys.executable, "-B", "-S", "-c",
+                    "import time\nfor _ in range(1500): time.sleep(.001)"]
+        recording = record(mode, sudo, argv=argv)
         print(f"  recording: {recording.relative_to(ROOT)}")
-        valid = subprocess.run([sys.executable, "-B", str(ROOT / "docs/validate.py"),
+        valid = subprocess.run([sys.executable, "-B", str(ROOT / "docs/validate.py"), "--strict",
                                 str(recording)], capture_output=True, text=True)
         print("  validator:", (valid.stdout or valid.stderr).strip())
         samples, events = load(recording)
@@ -157,7 +209,9 @@ def main():
         print(f"  samples {len(samples)} (with scheduler {with_sched}), events {len(events)}"
               f" (with phases {sum('phases' in e for e in events)})")
         problems = [] if valid.returncode == 0 else ["validator failed"]
-        problems += (check_blocked if mode == "blocked" else check_runnable)(samples, events)
+        if with_sched != len(samples):
+            problems.append("missing scheduler intervals")
+        problems += checks[mode](samples, events)
         for p in problems:
             print(f"  FAIL: {p}")
         print("  PASS" if not problems else "  FAILED")

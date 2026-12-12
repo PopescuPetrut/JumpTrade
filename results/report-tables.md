@@ -1,4 +1,9 @@
-Environment `petrut-laptop`, kernel `7.0.0-44-generic`, revision `91f7624c66b1`, mode `full`, threshold 100000 ns.
+### Recording sources
+
+| workload or run | runs | host | kernel | revision | mode | threshold ns |
+|---|---:|---|---|---|---|---:|
+| market-data, cpu-intensive | 12 | `petrut-laptop` | `7.0.0-44-generic` | `91f7624c66b1` | full | 100000 |
+| io-intensive | 8 | `racheta` | `6.6.87.2-microsoft-standard-WSL2` | `8cd853469c1f` | full | 100000 |
 
 ### Totals per run
 
@@ -25,9 +30,7 @@ Environment `petrut-laptop`, kernel `7.0.0-44-generic`, revision `91f7624c66b1`,
 | io-intensive | net-iovec | producer | 507.0 | 1 | 292 | 2 | writev 157, write 66, read 26, mmap 8 |
 | io-intensive | net-iovec | consumer | 20739.0 | 21 | 20266 | 2 | write 10066, fsync 10001, readv 161, mmap 8 |
 
-Per-syscall names come from the optional breakdown. Samples whose breakdown
-disagreed with the mandatory totals omit it (noted in metadata), so names
-can undercount; `syscall_count` is always complete.
+Per-syscall names can undercount when the optional breakdown is absent. The coverage table uses all matched calls as its denominator.
 
 | run | calls | calls with a per-syscall breakdown |
 |---|---:|---:|
@@ -61,28 +64,28 @@ can undercount; `syscall_count` is always complete.
 
 ### Scheduler totals (whole lifetime)
 
-| run | cpu ms | cpu % of lifetime | blocked ms | runnable ms | switch-outs | migrations |
-|---|---:|---:|---:|---:|---:|---:|
-| market-data shm producer | 0.4 | 100.0% | 0.0 | 0.0 | 0 | 0 |
-| market-data shm consumer | 0.4 | 100.0% | 0.0 | 0.0 | 0 | 0 |
-| market-data unix producer | 0.7 | 0.1% | 500.7 | 0.0 | 1 | 0 |
-| market-data unix consumer | 0.6 | 88.3% | 0.1 | 0.0 | 1 | 0 |
-| market-data net producer | 1.0 | 0.2% | 500.7 | 0.0 | 1 | 0 |
-| market-data net consumer | 0.7 | 79.6% | 0.2 | 0.0 | 18 | 0 |
-| cpu-intensive shm producer | 90203.2 | 99.9% | 0.0 | 51.5 | 2581 | 17 |
-| cpu-intensive shm consumer | 101647.2 | 100.0% | 0.0 | 8.6 | 599 | 5 |
-| cpu-intensive unix producer | 11096.0 | 95.6% | 500.3 | 6.9 | 578 | 3 |
-| cpu-intensive unix consumer | 12306.3 | 52.5% | 11119.6 | 7.7 | 837 | 3 |
-| cpu-intensive net producer | 11200.7 | 95.7% | 500.4 | 2.1 | 73 | 5 |
-| cpu-intensive net consumer | 12267.6 | 100.0% | 1.2 | 1.2 | 58 | 0 |
-| io-intensive shm producer | 612.6 | 3.1% | 19260.7 | 71.8 | 9922 | 100 |
-| io-intensive shm consumer | 2059.2 | 10.0% | 18284.7 | 162.0 | 20120 | 174 |
-| io-intensive unix producer | 62.9 | 0.3% | 19369.0 | 0.4 | 50 | 4 |
-| io-intensive unix consumer | 1789.6 | 9.0% | 18033.1 | 166.4 | 20117 | 186 |
-| io-intensive net producer | 51.2 | 9.2% | 505.7 | 0.8 | 22 | 1 |
-| io-intensive net consumer | 1797.3 | 9.1% | 17843.6 | 158.2 | 20114 | 143 |
-| io-intensive net-iovec producer | 6.2 | 1.2% | 500.7 | 0.0 | 1 | 0 |
-| io-intensive net-iovec consumer | 1766.3 | 8.5% | 18798.9 | 173.8 | 20114 | 159 |
+| run | samples with scheduler | cpu ms | cpu % of lifetime | blocked ms | runnable ms | switch-outs | migrations |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| market-data shm producer | 1/1 | 0.4 | 100.0% | 0.0 | 0.0 | 0 | 0 |
+| market-data shm consumer | 1/1 | 0.4 | 100.0% | 0.0 | 0.0 | 0 | 0 |
+| market-data unix producer | 1/1 | 0.7 | 0.1% | 500.7 | 0.0 | 1 | 0 |
+| market-data unix consumer | 1/1 | 0.6 | 88.3% | 0.1 | 0.0 | 1 | 0 |
+| market-data net producer | 1/1 | 1.0 | 0.2% | 500.7 | 0.0 | 1 | 0 |
+| market-data net consumer | 1/1 | 0.7 | 79.6% | 0.2 | 0.0 | 18 | 0 |
+| cpu-intensive shm producer | 91/91 | 90203.2 | 99.9% | 0.0 | 51.5 | 2581 | 17 |
+| cpu-intensive shm consumer | 102/102 | 101647.2 | 100.0% | 0.0 | 8.6 | 599 | 5 |
+| cpu-intensive unix producer | 12/12 | 11096.0 | 95.6% | 500.3 | 6.9 | 578 | 3 |
+| cpu-intensive unix consumer | 24/24 | 12306.3 | 52.5% | 11119.6 | 7.7 | 837 | 3 |
+| cpu-intensive net producer | 12/12 | 11200.7 | 95.7% | 500.4 | 2.1 | 73 | 5 |
+| cpu-intensive net consumer | 13/13 | 12267.6 | 100.0% | 1.2 | 1.2 | 58 | 0 |
+| io-intensive shm producer | 20/20 | 612.6 | 3.1% | 19260.7 | 71.8 | 9922 | 100 |
+| io-intensive shm consumer | 21/21 | 2059.2 | 10.0% | 18284.7 | 162.0 | 20120 | 174 |
+| io-intensive unix producer | 20/20 | 62.9 | 0.3% | 19369.0 | 0.4 | 50 | 4 |
+| io-intensive unix consumer | 20/20 | 1789.6 | 9.0% | 18033.1 | 166.4 | 20117 | 186 |
+| io-intensive net producer | 1/1 | 51.2 | 9.2% | 505.7 | 0.8 | 22 | 1 |
+| io-intensive net consumer | 20/20 | 1797.3 | 9.1% | 17843.6 | 158.2 | 20114 | 143 |
+| io-intensive net-iovec producer | 1/1 | 6.2 | 1.2% | 500.7 | 0.0 | 1 | 0 |
+| io-intensive net-iovec consumer | 21/21 | 1766.3 | 8.5% | 18798.9 | 173.8 | 20114 | 159 |
 
 ### Slowest call per run (from slow_syscall events)
 

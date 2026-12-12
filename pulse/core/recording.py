@@ -24,10 +24,14 @@ from typing import Any
 
 from jsonschema import Draft202012Validator, ValidationError
 
+from pulse.core.quality import (
+    BUCKET_LIMITS_NS as BUCKET_LIMITS_NS,
+    event_boundary_mismatches,
+    scheduler_mismatches,
+)
+
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "docs" / "pulse-v1.schema.json"
 BUCKET_LABELS = ("<10us", "<100us", "<1ms", "<10ms", ">=10ms")
-# Exclusive upper limits of the five mandatory buckets; the last is open.
-BUCKET_LIMITS_NS = (10_000, 100_000, 1_000_000, 10_000_000)
 
 
 class RecordingError(ValueError):
@@ -119,6 +123,8 @@ class Recording:
     raw: dict[str, Any] = field(default_factory=dict)
     # Non-fatal problems the interfaces must show (loss, partial capture...).
     issues: list[str] = field(default_factory=list)
+    uncertain_boundaries: set[int] = field(default_factory=set)
+    invalid_scheduler_samples: set[int] = field(default_factory=set)
 
     @property
     def run_id(self) -> str:
@@ -294,7 +300,8 @@ def _disclose(rec: Recording) -> None:
     elif meta["status"] == "recording":
         rec.issues.append("Live recording: numbers are provisional.")
     elif meta["status"] == "partial":
-        rec.issues.append("Partial capture (attached to a running process).")
+        rec.issues.append("Partial capture (attached to a running process)."
+                          if meta["capture"] == "attach" else "Partial capture (ended before exit).")
     elif meta["status"] == "failed":
         rec.issues.append("Failed run: exclude from comparisons.")
 
@@ -305,6 +312,18 @@ def _disclose(rec: Recording) -> None:
                           "progress at attach, or lost entries.")
     if failures:
         rec.issues.append(f"{failures} start failure(s): entry map was full.")
+
+    if meta and meta["status"] in ("complete", "partial"):
+        bad = scheduler_mismatches(meta, rec.raw["samples"])
+        rec.invalid_scheduler_samples = {n - 1 for n in bad}
+        if bad:
+            rec.issues.append(f"Scheduler times disagree with elapsed time in {len(bad)} samples.")
+        rec.uncertain_boundaries = event_boundary_mismatches(
+            meta, rec.raw["samples"], rec.raw["events"])
+        if rec.uncertain_boundaries:
+            rec.issues.append("Events disagree with histograms at sample ends "
+                              f"{sorted(rec.uncertain_boundaries)} (one-based). "
+                              "Affected windows use histogram bounds.")
 
     if meta and "threshold_ns" in meta and meta["status"] != "recording":
         eligible, dropped = meta.get("eligible_events"), meta.get("dropped_events")
@@ -412,6 +431,8 @@ class Follower:
         if finished:
             self._samples.finalize()
             if "threshold_ns" in meta:
+                if meta["status"] in ("complete", "partial") and not event_path.is_file():
+                    raise RecordingError(f"{directory}: missing events.jsonl")
                 self._events.finalize()
             if meta["status"] in ("complete", "partial"):
                 if not rec.samples:

@@ -130,10 +130,16 @@ def exit_ns(event: Event) -> int:
 def events_lossless(rec: Recording) -> bool:
     """True when every call >= threshold was saved: exact tails are allowed."""
     meta = rec.metadata
-    if not meta or "threshold_ns" not in meta or meta["status"] == "recording":
+    if not meta or "threshold_ns" not in meta or meta["status"] not in ("complete", "partial"):
         return False
-    return meta.get("dropped_events") == 0 and \
-        len(rec.events) == meta.get("eligible_events")
+    return (meta.get("dropped_events") == 0
+            and len(rec.events) == meta.get("eligible_events")
+            and len(rec.samples) not in rec.uncertain_boundaries)
+
+
+def window_lossless(win: Window) -> bool:
+    bad = win.recording.uncertain_boundaries
+    return events_lossless(win.recording) and win.first not in bad and win.stop not in bad
 
 
 # --------------------------------------------------------------------------
@@ -258,11 +264,19 @@ def _merge_scheduler(win: Window) -> SchedulerTotals | None:
         prev = all_samples[win.first - 1].scheduler
         before = prev.cpu_time_ns if prev else None
     last = samples[-1].scheduler.cpu_time_ns
+    cpu = None if before is None else last - before
+    blocked = sum(s.scheduler.blocked_ns for s in samples)
+    runnable = sum(s.scheduler.runnable_ns for s in samples)
+    # Historical single-thread errors can cancel across a wider selection.
+    invalid = win.recording.invalid_scheduler_samples
+    if invalid and not invalid.isdisjoint(range(win.first, win.stop)):
+        if cpu is None or cpu + blocked + runnable != sum(s.elapsed_ns for s in samples):
+            return None
     migrations = [s.scheduler.migrations for s in samples]
     return SchedulerTotals(
-        cpu_ns=None if before is None else last - before,
-        blocked_ns=sum(s.scheduler.blocked_ns for s in samples),
-        runnable_ns=sum(s.scheduler.runnable_ns for s in samples),
+        cpu_ns=cpu,
+        blocked_ns=blocked,
+        runnable_ns=runnable,
         context_switches=sum(s.scheduler.context_switches for s in samples),
         migrations=None if None in migrations else sum(migrations),
     )
@@ -306,7 +320,7 @@ def tail(win: Window, p: float, tot: Totals | None = None) -> Tail:
     poorly = n * (1 - p) < 1
 
     # Exact: with M lossless events, the top M calls are known one by one.
-    if events_lossless(win.recording):
+    if window_lossless(win):
         durations = sorted(e.duration_ns for e in win.events)
         m = len(durations)
         if rank > n - m:
@@ -357,7 +371,7 @@ def budget(win: Window, budget_ns: int, tot: Totals | None = None) -> BudgetResu
     meta = win.recording.metadata or {}
     threshold = meta.get("threshold_ns")
 
-    if events_lossless(win.recording) and threshold is not None and budget_ns >= threshold:
+    if window_lossless(win) and threshold is not None and budget_ns >= threshold:
         over = sorted((e for e in win.events if e.duration_ns > budget_ns),
                       key=lambda e: (-e.duration_ns, e.id))
         count = len(over)

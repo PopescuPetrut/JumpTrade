@@ -10,17 +10,22 @@
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
 const volatile __u32 target_tgid;
+const volatile __s64 clone_nr;
+const volatile __s64 clone3_nr;
 const volatile __u64 pidns_dev;
 const volatile __u64 pidns_ino;
 const volatile __u32 wait_exec;
 const volatile __u32 detailed;
 const volatile __u64 threshold_ns;
+const volatile __u64 interval_ns;
+const volatile __u64 duration_ns;
 
 /* Boundaries stay available even when both occur before the first sample. */
 volatile __u64 launch_ns;
 volatile __u64 last_exit_ns;
 volatile __u32 skip_exec_return;
-volatile __u32 detail_slot;
+volatile __u64 boundary;
+volatile __u64 stop_ns;
 /* Kernel (init namespace) TGID of the target, learned at exec. Scheduler
  * hooks see other tasks as current, so they match on task->tgid. */
 volatile __u32 kernel_tgid;
@@ -41,19 +46,11 @@ struct {
 	__type(value, struct thread_sched);
 } sched_threads SEC(".maps");
 
-/* Totals of exited threads and registration failures. */
-struct {
-	__uint(type, BPF_MAP_TYPE_ARRAY);
-	__uint(max_entries, 1);
-	__type(key, __u32);
-	__type(value, struct sched_totals);
-} sched_exited SEC(".maps");
-
 struct {
 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
 	__uint(max_entries, 1);
 	__type(key, __u32);
-	__type(value, struct syscall_stats);
+	__type(value, struct cpu_stats);
 } stats SEC(".maps");
 
 /* Start of the page fault a target thread is handling (full mode). */
@@ -101,25 +98,51 @@ static __always_inline bool other_process(void)
 	return k && (__u32)(bpf_get_current_pid_tgid() >> 32) != k;
 }
 
-static __always_inline struct sched_totals *exited_totals(void)
-{
-	__u32 zero = 0;
+/* Mark a writer BEFORE taking the timestamp. Once the boundary has passed,
+ * user space waits for each CPU to have no in-flight writer before reusing
+ * that bank. Updates starting later already belong to the other bank. */
+struct update {
+	struct cpu_stats *cpu;
+	struct syscall_stats *stats;
+	__u64 now;
+	__u32 slot;
+};
 
-	return bpf_map_lookup_elem(&sched_exited, &zero);
+static __always_inline void end_update(struct update *u)
+{
+	__sync_fetch_and_add(&u->cpu->writers, -1);
 }
 
-/* Start tracking a target thread. Failure leaves its phases unknown. */
-static __always_inline void sched_register(__u32 tid, __u64 now, __u32 state)
+static __always_inline bool begin_update(struct update *u)
+{
+	__u32 zero = 0;
+	__u64 stop;
+
+	u->cpu = bpf_map_lookup_elem(&stats, &zero);
+	if (!u->cpu)
+		return false;
+	__sync_fetch_and_add(&u->cpu->writers, 1);
+	u->now = bpf_ktime_get_ns();
+	stop = stop_ns;
+	if (stop && u->now > stop) {
+		end_update(u);
+		return false;
+	}
+	u->slot = sample_bank(boundary, u->now);
+	u->stats = &u->cpu->bank[u->slot & 1];
+	return true;
+}
+
+static __always_inline void sched_register(__u32 tid, __u64 now, __u32 state,
+					   struct sched_totals *sum)
 {
 	struct thread_sched fresh;
 
 	sched_init(&fresh, now, state);
-	if (bpf_map_update_elem(&sched_threads, &tid, &fresh, BPF_ANY)) {
-		struct sched_totals *tot = exited_totals();
-
-		if (tot)
-			__sync_fetch_and_add(&tot->untracked, 1);
-	}
+	if (bpf_map_update_elem(&sched_threads, &tid, &fresh, BPF_NOEXIST))
+		sum->uncertain++;
+	else
+		sched_transition(sum, NO_PHASE, state, now);
 }
 
 static __always_inline struct thread_sched *sched_member(struct task_struct *task)
@@ -130,13 +153,6 @@ static __always_inline struct thread_sched *sched_member(struct task_struct *tas
 		return NULL;
 	tid = task->pid;
 	return bpf_map_lookup_elem(&sched_threads, &tid);
-}
-
-static __always_inline struct syscall_stats *this_cpu_stats(void)
-{
-	__u32 zero = 0;
-
-	return bpf_map_lookup_elem(&stats, &zero);
 }
 
 static __always_inline __u32 duration_bucket(__u64 ns)
@@ -171,9 +187,8 @@ static __always_inline __u32 duration_bin(__u64 ns)
 	return index < DURATION_BINS - 1 ? index + 1 : DURATION_BINS - 1;
 }
 
-static __always_inline void record_detail(__s64 nr, __s64 ret, __u64 duration)
+static __always_inline void record_detail(__s64 nr, __s64 ret, __u64 duration, __u32 slot)
 {
-	__u32 slot = detail_slot;
 	struct interval_detail *interval = bpf_map_lookup_elem(&details, &slot);
 	struct syscall_detail *call;
 
@@ -249,8 +264,17 @@ int on_exec(void *ctx)
 		skip_exec_return = 1;
 		kernel_tgid = kernel_ids >> 32;
 		/* Time zero: the target is running on this CPU right now. */
-		if (detailed)
-			sched_register((__u32)kernel_ids, now, PHASE_RUNNING);
+		stop_ns = duration_ns ? now + duration_ns : 0;
+		boundary = now + (duration_ns && duration_ns < interval_ns
+				  ? duration_ns : interval_ns);
+		if (detailed) {
+			__u32 zero = 0;
+			struct cpu_stats *cpu = bpf_map_lookup_elem(&stats, &zero);
+
+			if (cpu)
+				sched_register((__u32)kernel_ids, now, PHASE_RUNNING,
+					       &cpu->bank[0].sched);
+		}
 		launch_ns = now;
 	}
 	return 0;
@@ -286,10 +310,12 @@ int on_sys_enter(void *ctx)
 		}
 	}
 	if (bpf_map_update_elem(&syscall_start, &pid_tgid, &entry, BPF_ANY)) {
-		struct syscall_stats *s = this_cpu_stats();
+		struct update u;
 
-		if (s)
-			s->start_failures++;
+		if (begin_update(&u)) {
+			u.stats->start_failures++;
+			end_update(&u);
+		}
 	}
 	return 0;
 }
@@ -298,9 +324,9 @@ SEC("tracepoint/raw_syscalls/sys_exit")
 int on_sys_exit(struct trace_event_raw_sys_exit *ctx)
 {
 	__u64 pid_tgid;
-	struct syscall_stats *s;
+	struct update u;
 	struct call_start *start, entry;
-	__u64 now, duration;
+	__u64 duration;
 
 	if (other_process() || (wait_exec && !launch_ns) || !current_target(&pid_tgid))
 		return 0;
@@ -309,62 +335,59 @@ int on_sys_exit(struct trace_event_raw_sys_exit *ctx)
 		return 0;
 	}
 
-	now = bpf_ktime_get_ns();
-	s = this_cpu_stats();
+	if (!begin_update(&u))
+		return 0;
 	start = bpf_map_lookup_elem(&syscall_start, &pid_tgid);
 	if (!start) {
-		if (s)
-			s->unmatched_exits++;
+		/* clone enters once in the parent and can return in both threads.
+		 * Only the parent owns a timed syscall. A new worker's zero
+		 * return has no entry by design, even with full coverage. */
+		if (!child_clone_return(ctx->id, ctx->ret, (__u32)pid_tgid != target_tgid,
+					clone_nr, clone3_nr))
+			u.stats->unmatched_exits++;
+		end_update(&u);
 		return 0;
 	}
 
-	entry = *start; /* copy before the element is deleted */
-	duration = now - entry.start_ns;
+	entry = *start;
+	duration = u.now - entry.start_ns;
 	bpf_map_delete_elem(&syscall_start, &pid_tgid);
-	if (s) {
-		s->duration_hist[duration_bucket(duration)]++;
-		if (ctx->ret < 0)
-			s->errors++;
-		if (detailed) {
-			record_detail(ctx->id, ctx->ret, duration);
-			if (duration >= threshold_ns)
-				emit_call(ctx, s, pid_tgid, &entry, now, duration);
-		}
+	u.stats->duration_hist[duration_bucket(duration)]++;
+	if (ctx->ret < 0)
+		u.stats->errors++;
+	if (detailed) {
+		record_detail(ctx->id, ctx->ret, duration, u.slot);
+		if (duration >= threshold_ns)
+			emit_call(ctx, u.stats, pid_tgid, &entry, u.now, duration);
 	}
+	end_update(&u);
 	return 0;
 }
 
 SEC("tracepoint/sched/sched_process_exit")
 int on_thread_exit(void *ctx)
 {
-	__u64 pid_tgid, now;
+	__u64 pid_tgid;
 	struct thread_sched *t;
-	struct sched_totals *tot;
+	struct update u;
 	__u32 tid;
 
 	if (!current_target(&pid_tgid))
 		return 0;
-	now = bpf_ktime_get_ns();
-	if (wait_exec && launch_ns)
-		last_exit_ns = now;
+	tid = (__u32)bpf_get_current_pid_tgid();
+	if ((!wait_exec || launch_ns) && begin_update(&u)) {
+		last_exit_ns = u.now;
+		t = detailed ? bpf_map_lookup_elem(&sched_threads, &tid) : NULL;
+		if (t)
+			sched_transition(&u.stats->sched, t->state, NO_PHASE, u.now);
+		end_update(&u);
+	} else if (stop_ns) {
+		last_exit_ns = stop_ns;
+	}
+	bpf_map_delete_elem(&sched_threads, &tid);
 	bpf_map_delete_elem(&syscall_start, &pid_tgid);
 	tid = (__u32)pid_tgid;
 	bpf_map_delete_elem(&fault_start, &tid);
-
-	/* Keep the thread's totals for the process, then forget the thread.
-	 * The generation tells user space a thread moved between the two. */
-	tid = (__u32)bpf_get_current_pid_tgid();
-	t = detailed ? bpf_map_lookup_elem(&sched_threads, &tid) : NULL;
-	tot = exited_totals();
-	if (t && tot) {
-		sched_charge(t, now);
-		__sync_fetch_and_add(&tot->generation, 1);
-		for (int i = 0; i < SCHED_PHASES; i++)
-			__sync_fetch_and_add(&tot->ns[i], t->ns[i]);
-		__sync_fetch_and_add(&tot->switches, t->switches);
-		__sync_fetch_and_add(&tot->migrations, t->migrations);
-		bpf_map_delete_elem(&sched_threads, &tid);
-	}
 	return 0;
 }
 
@@ -377,20 +400,39 @@ SEC("tp_btf/sched_switch")
 int BPF_PROG(on_sched_switch, bool preempt, struct task_struct *prev,
 	     struct task_struct *next, unsigned int prev_state)
 {
-	struct thread_sched *t;
-	__u64 now;
+	struct thread_sched *out = sched_member(prev);
+	struct thread_sched *in = sched_member(next);
+	struct update u;
+	struct sched_totals *sum;
 
-	if (!kernel_tgid)
+	/* Keep two separate null checks. LLVM otherwise ORs two map pointers,
+	 * which the BPF verifier rejects. */
+	if (!out) {
+		barrier_var(in);
+		if (!in)
+			return 0;
+	}
+	if (!begin_update(&u))
 		return 0;
-	now = bpf_ktime_get_ns();
-	t = sched_member(prev);
-	/* Preempted, or still TASK_RUNNING (0, e.g. yield): ready for a CPU.
-	 * Anything else is a voluntary sleep. */
-	if (t)
-		sched_switch_out(t, now, preempt || prev_state == 0);
-	t = sched_member(next);
-	if (t)
-		sched_switch_in(t, now);
+	sum = &u.stats->sched;
+	if (out) {
+		__u32 from = out->state;
+
+		if (from != PHASE_RUNNING)
+			sum->uncertain++;
+		sched_switch_out(out, u.now, preempt || prev_state == 0);
+		sched_transition(sum, from, out->state, u.now);
+		sum->switches++;
+	}
+	if (in) {
+		__u32 from = in->state;
+
+		if (from != PHASE_RUNNABLE)
+			sum->uncertain++;
+		sched_switch_in(in, u.now);
+		sched_transition(sum, from, PHASE_RUNNING, u.now);
+	}
+	end_update(&u);
 	return 0;
 }
 
@@ -398,28 +440,37 @@ SEC("tp_btf/sched_wakeup")
 int BPF_PROG(on_sched_wakeup, struct task_struct *p)
 {
 	struct thread_sched *t = sched_member(p);
+	struct update u;
 
-	if (t)
-		sched_wakeup(t, bpf_ktime_get_ns());
+	if (t && t->state == PHASE_BLOCKED && begin_update(&u)) {
+		sched_wakeup(t, u.now);
+		sched_transition(&u.stats->sched, PHASE_BLOCKED, PHASE_RUNNABLE, u.now);
+		end_update(&u);
+	}
 	return 0;
 }
 
-/* A new thread of the target: ready, waiting for its first CPU. */
 SEC("tp_btf/sched_wakeup_new")
 int BPF_PROG(on_sched_wakeup_new, struct task_struct *p)
 {
-	if (kernel_tgid && p->tgid == kernel_tgid)
-		sched_register(p->pid, bpf_ktime_get_ns(), PHASE_RUNNABLE);
+	struct update u;
+
+	if (kernel_tgid && p->tgid == kernel_tgid && begin_update(&u)) {
+		sched_register(p->pid, u.now, PHASE_RUNNABLE, &u.stats->sched);
+		end_update(&u);
+	}
 	return 0;
 }
 
 SEC("tp_btf/sched_migrate_task")
 int BPF_PROG(on_sched_migrate, struct task_struct *p, int dest_cpu)
 {
-	struct thread_sched *t = sched_member(p);
+	struct update u;
 
-	if (t)
-		__sync_fetch_and_add(&t->migrations, 1);
+	if (sched_member(p) && begin_update(&u)) {
+		u.stats->sched.migrations++;
+		end_update(&u);
+	}
 	return 0;
 }
 
@@ -455,25 +506,27 @@ SEC("fexit/handle_mm_fault")
 int BPF_PROG(on_fault_exit, struct vm_area_struct *vma, unsigned long address,
 	     unsigned int flags, struct pt_regs *regs, vm_fault_t ret)
 {
+	struct update u;
 	struct syscall_stats *s;
-	__u64 pid_tgid, now, *start;
+	__u64 pid_tgid, *start;
 	__u32 tid;
 
 	if (other_process() || (wait_exec && !launch_ns) || !current_target(&pid_tgid))
 		return 0;
 	if (ret & VM_FAULT_RETRY)
 		return 0;
-	now = bpf_ktime_get_ns();
+	if (!begin_update(&u))
+		return 0;
 	tid = (__u32)pid_tgid;
 	start = bpf_map_lookup_elem(&fault_start, &tid);
-	s = this_cpu_stats();
-	if (s && !(ret & FAULT_ERROR)) {
+	s = u.stats;
+	if (!(ret & FAULT_ERROR)) {
 		if ((ret & VM_FAULT_MAJOR) || (flags & FAULT_FLAG_TRIED))
 			s->faults_major++;
 		else
 			s->faults_minor++;
-		if (start && now >= *start)
-			s->fault_hist[duration_bucket(now - *start)]++;
+		if (start && u.now >= *start)
+			s->fault_hist[duration_bucket(u.now - *start)]++;
 		else
 			s->faults_untimed++;
 		if (bpf_map_lookup_elem(&syscall_start, &pid_tgid))
@@ -481,5 +534,6 @@ int BPF_PROG(on_fault_exit, struct vm_area_struct *vma, unsigned long address,
 	}
 	if (start)
 		bpf_map_delete_elem(&fault_start, &tid);
+	end_update(&u);
 	return 0;
 }
