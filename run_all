@@ -5,6 +5,7 @@
 #   ./run_all          ~7 min on an SSD: all 3 workloads (market-data,
 #                      cpu-intensive, io-intensive) x 3 IPC x producer/consumer
 #                      + net-iovec; cpu-intensive shm is ~100 s per run
+#   ./run_all --no-cpu ~3 min: everything except cpu-intensive (14 runs)
 #   ./run_all --quick  ~1 min: market-data only (6 runs)
 #   --no-ui            stop after the verdict table; by default it then opens
 #                      the web interface in the browser and the terminal UI in
@@ -16,14 +17,16 @@ set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
 full=1
+cpu=1
 ui=1
 for arg in "$@"; do
 	case $arg in
 		--full) full=1 ;;
 		--quick) full=0 ;;
+		--no-cpu) cpu=0 ;;
 		--no-ui) ui=0 ;;
-		-h|--help) sed -n '2,15p' "$0"; exit 0 ;;
-		*) echo "unknown option $arg (use --quick, --no-ui)"; exit 2 ;;
+		-h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+		*) echo "unknown option $arg (use --no-cpu, --quick, --no-ui)"; exit 2 ;;
 	esac
 done
 steps=5
@@ -79,6 +82,7 @@ export RESULTS_DIR="$PWD/$out"
 labels=()
 workloads=(market-data)
 [ $full = 1 ] && workloads=(market-data cpu-intensive io-intensive)
+[ $full = 1 ] && [ $cpu = 0 ] && workloads=(market-data io-intensive)
 for workload in "${workloads[@]}"; do
 	ipcs=(shm unix net)
 	[ "$workload" = io-intensive ] && ipcs+=(net-iovec)

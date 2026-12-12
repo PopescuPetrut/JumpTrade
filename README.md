@@ -5,6 +5,7 @@
 ```console
 ./run_all            # everything: check tools, build, unit test, all 3 workloads x 3 IPC x producer/consumer
                      # + net-iovec (20 runs, ~7 min on an SSD), verdict table, web + terminal interfaces
+./run_all --no-cpu   # everything except cpu-intensive (its shm runs take ~100 s each), ~3 min
 ./run_all --quick    # market-data only, ~1 min
 ./run_all --no-ui    # stop after the verdict table
 ```
