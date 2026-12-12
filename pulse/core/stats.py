@@ -132,8 +132,8 @@ def events_lossless(rec: Recording) -> bool:
     meta = rec.metadata
     if not meta or "threshold_ns" not in meta or meta["status"] == "recording":
         return False
-    return meta["dropped_events"] == 0 and \
-        len(rec.events) == meta["eligible_events"]
+    return meta.get("dropped_events") == 0 and \
+        len(rec.events) == meta.get("eligible_events")
 
 
 # --------------------------------------------------------------------------

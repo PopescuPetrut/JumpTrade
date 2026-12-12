@@ -6,6 +6,7 @@
     pulse analyze PATH [--output FILE]
     pulse compare A B
     pulse check BASELINE CANDIDATE --metric max_syscall_ns --limit-percent 10
+    pulse web [--results results] [--port 8000]
 
 PATH is a recording directory or a seven-field grading file.
 Exit codes: 0 ok/pass, 1 regression, 2 inconclusive or invalid input.
@@ -200,6 +201,14 @@ def cmd_live(args) -> int:
     return _run_tui(Playback.for_live(Follower(args.path), args.budget), args)
 
 
+def cmd_web(args) -> int:
+    from pulse.web.server import serve
+
+    if not Path(args.results).is_dir():
+        raise RecordingError(f"{args.results}: no such results directory")
+    return serve(args.results, args.host, args.port)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pulse", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -243,6 +252,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--metric", default="max_syscall_ns", choices=sorted(cmp.METRICS))
     p.add_argument("--limit-percent", type=float, default=10.0)
     p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("web", help="local web interface over a results directory")
+    p.add_argument("--results", default="results", help="directory with recordings/")
+    p.add_argument("--host", default="127.0.0.1",
+                   help="bind address (default: this machine only)")
+    p.add_argument("--port", type=int, default=8000)
+    p.set_defaults(func=cmd_web)
     return parser
 
 

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PULSE</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="viz-root">
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div>
+        <h1>PULSE</h1>
+        <p class="sub">eBPF syscall and scheduler observer</p>
+      </div>
+    </div>
+    <nav aria-label="Views">
+      <a href="#/overview" data-view="overview">Overview</a>
+      <a href="#/run" data-view="run">Runs</a>
+      <a href="#/compare" data-view="compare">Compare</a>
+    </nav>
+    <button id="theme" class="ghost" type="button" aria-label="Toggle light or dark theme">Theme</button>
+  </header>
+
+  <main id="app" aria-live="polite"></main>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

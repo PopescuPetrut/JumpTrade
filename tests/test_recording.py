@@ -96,6 +96,24 @@ def test_reports_unreconciled_events(tmp_path):
     assert any("dropped" in i for i in issues)
 
 
+def test_failed_run_without_loss_counters_loads(tmp_path):
+    # A run that fails before finalization has no eligible/dropped counters.
+    copy = tmp_path / "rec"
+    shutil.copytree(FIXTURES / "blocked", copy)
+    meta = json.loads((copy / "metadata.json").read_text())
+    meta["status"] = "failed"
+    meta.pop("eligible_events")
+    meta.pop("dropped_events")
+    (copy / "metadata.json").write_text(json.dumps(meta))
+    rec = load(copy)
+    assert any("Failed run" in i for i in rec.issues)
+    assert any("Loss counters missing" in i for i in rec.issues)
+
+    from pulse.core.stats import events_lossless
+
+    assert not events_lossless(rec)  # no exact tails without the counters
+
+
 def test_follow_a_live_recording(tmp_path):
     from pulse.core import Follower
     from pulse.core.stats import budget, totals, window

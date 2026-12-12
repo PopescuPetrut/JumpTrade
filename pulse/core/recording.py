@@ -290,7 +290,11 @@ def _disclose(rec: Recording) -> None:
         rec.issues.append(f"{failures} start failure(s): entry map was full.")
 
     if meta and "threshold_ns" in meta and meta["status"] != "recording":
-        eligible, dropped = meta["eligible_events"], meta["dropped_events"]
+        eligible, dropped = meta.get("eligible_events"), meta.get("dropped_events")
+        if eligible is None or dropped is None:
+            # Required on successful finalization only; a failed run may stop first.
+            rec.issues.append("Loss counters missing: event coverage unknown.")
+            return
         if len(rec.events) + dropped != eligible:
             rec.issues.append(f"Event stream does not reconcile: {len(rec.events)} "
                               f"saved + {dropped} dropped != {eligible} eligible.")
