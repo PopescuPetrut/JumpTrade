@@ -11,4 +11,3 @@ bazel-*
 *.egg-info/
 results/checks/
 updates.log
-artefacts/

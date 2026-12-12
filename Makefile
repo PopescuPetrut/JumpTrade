@@ -10,7 +10,7 @@ DIST     := dist
 STAGE    := $(DIST)/$(NAME)
 ZIP      := $(DIST)/$(NAME).zip
 
-.PHONY: all build test run artefacts zip clean
+.PHONY: all build test run zip clean
 
 all: build
 
@@ -24,26 +24,25 @@ test:
 run:
 	./build_and_run.sh
 
-# Snapshot of the committed results (git-tracked files only, so scratch
-# recordings in results/checks/ are left out; their evidence is in
-# results/bonus/).
-artefacts:
-	rm -rf artefacts/results
-	mkdir -p artefacts
-	git ls-files -z -- results | xargs -0 cp --parents -t artefacts
-
-zip: artefacts
-	@git diff --quiet HEAD -- . ':(exclude)artefacts' || \
-		echo "warning: uncommitted changes are included in the archive"
+# The archive is built from the last commit (git archive HEAD), never from
+# the working tree: a test run of ./run.sh that rewrote a results/ file
+# cannot leak into the submission. Uncommitted changes to results/ stop it.
+zip:
+	@git diff --quiet HEAD -- results || { \
+		echo "error: results/ differs from the last commit (a test run?)."; \
+		echo "       git checkout -- results   to restore, or commit the new run."; \
+		git status --short -- results | head; exit 1; }
+	@git diff --quiet HEAD || echo "warning: uncommitted changes are NOT in the archive"
 	rm -rf $(STAGE) $(ZIP)
-	mkdir -p $(STAGE)
-	git ls-files -z | xargs -0 cp --parents -t $(STAGE)
-	cp -r artefacts $(STAGE)/
-	echo "$$(git rev-parse HEAD)$$(git diff --quiet HEAD -- . ':(exclude)results' ':(exclude)artefacts' || echo -dirty)" > $(STAGE)/REVISION
+	mkdir -p $(STAGE)/artefacts
+	git archive HEAD | tar -x -C $(STAGE)
+	git archive HEAD results | tar -x -C $(STAGE)/artefacts
+	git rev-parse HEAD > $(STAGE)/REVISION
+	cd $(STAGE) && python3 -B scripts/campaign_check.py >/dev/null
 	cd $(DIST) && zip -qr $(NAME).zip $(NAME)
 	rm -rf $(STAGE)
 	@unzip -l $(ZIP) | tail -1
-	@echo "written $(ZIP)"
+	@echo "written $(ZIP) from commit $$(git rev-parse --short HEAD)"
 
 clean:
 	rm -rf $(DIST) artefacts
