@@ -1,5 +1,11 @@
 # REPORT: eBPF Market Data Observer (team PULSE)
 
+> **Evaluator quick start: one command, about 2 minutes.**
+> ```console
+> ./run_all
+> ```
+> It checks the machine and prints the install command for anything missing. It builds, runs the unit test, and runs the observer on all 3 IPC mechanisms × producer/consumer. Then it prints your results next to ours, with a verdict per run. It asks for sudo once, to load eBPF, and never touches the submitted `results/`. Use `./run_all --full` for all 18 runs, which takes several minutes.
+
 We built a C/eBPF/libbpf observer that attaches to one process and reports, every second, what that process asks of the kernel. It counts system calls, their duration histogram and errors (the required part, TODO 1–6). On request it also reports, per interval:
 - a breakdown by syscall;
 - every slow call as an individual event;
@@ -34,7 +40,7 @@ We measured all 18 required configurations with `run.sh` and answered the three 
 
 **Where to start reading.** The graded observer is `observer/`: about 1,500 lines of C, 1,156 of them in `observer.bpf.c`, `main.c` and `observer.h`. The TODOs are in `observer.bpf.c` (`duration_bucket`, `on_sys_enter`, `on_sys_exit`, `on_thread_exit`) and in `main.c` (`stats_sub`, `read_totals`). Everything under `pulse/`, `tests/` and `docs/` is optional analysis tooling for bonus item B5. The required part does not depend on it.
 
-**How to run.** Run from the archive root, on a machine with `clang`, `libbpf-dev`, `bpftool` and Bazel. Runs do not need git: the archive has no `.git`, and the code revision comes from the `REVISION` file. All commands are in [How to run](#how-to-run).
+**How to run.** `./run_all` is the shortest path. Otherwise, run from the archive root, on a machine with `clang`, `libbpf-dev`, `bpftool` and Bazel. Runs do not need git: the archive has no `.git`, and the code revision comes from the `REVISION` file. All commands are in [How to run](#how-to-run).
 
 ```console
 ./build_and_run.sh                       # build, unit test, all 18 runs + net-iovec (asks for sudo once)
@@ -507,6 +513,8 @@ Each run prints the recording directory (`results/recordings/<run>/`) and the gr
 
 **4. Everything at once:**
 ```console
+./run_all                               # evaluator path: check, build, test, 6 runs, verdict table (~2 min)
+./run_all --full                        # the same for all 18 runs + net-iovec
 ./build_and_run.sh                      # build, unit test, all 18 runs + net-iovec, then campaign_check
 ./build_and_run.sh market-data          # one workload only
 ```
