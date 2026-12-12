@@ -1,5 +1,25 @@
 # eBPF Market Data Observer
 
+## How to run (start here)
+
+```console
+./run_all            # ~2 min: check tools, build, unit test, run the observer, verdict table
+./run_all --full     # same, for all 18 configurations + net-iovec (several minutes)
+```
+
+`./run_all` asks for sudo once, to load the eBPF programs. If a tool is missing, it prints the install command and stops. Your runs go to `run_all-results/`; the submitted `results/` is never touched. It ends with a table of your results next to ours, with a verdict per run.
+
+Other ways to run:
+
+```console
+./run.sh market-data shm consumer               # one run, as in the assignment -> results/<workload>-<ipc>-<role>.json
+sudo bazel-bin/observer/observer <PID>          # the observer alone, on any process (after bazel build //...)
+bazel-bin/observer/observer --help              # options: --interval-ms, --duration-s, --output, ...
+```
+
+Prerequisites (Ubuntu): `sudo apt install -y build-essential clang llvm libbpf-dev bpftool`, plus Bazel ([Setup](#setup)). The kernel must expose `/sys/kernel/btf/vmlinux`. Results and answers: [REPORT.md](REPORT.md).
+
+
 **PULSE team handoff** · [Start here for analysis and UI](docs/README.md) · [Architecture and six-hour plan](docs/architecture.md) · [Recording contract](docs/recording-schema.md)
 
 ## Objectives
