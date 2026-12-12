@@ -46,11 +46,20 @@ O înregistrare cu `status: "recording"` se reîncarcă singură la fiecare secu
 - Răspunsurile au `Content-Security-Policy: default-src 'self'` și `nosniff`. Textul din date ajunge în pagină doar prin `textContent`, niciodată prin `innerHTML`.
 - O înregistrare invalidă primește 422 cu mesajul de eroare, în loc să fie desenată pe jumătate.
 
-## Culori
+## Aspect
 
-- Fazele folosesc albastru (running), aqua (runnable) și portocaliu (blocked), plus gri pentru unknown. Bucket-urile de durată folosesc o singură nuanță de albastru, mai închisă pentru apelurile mai lente.
-- Ambele palete au trecut validatorul de culori (separare pentru daltoniști, plus contrast) în modul luminos și în cel întunecat.
-- Tema urmează setarea sistemului, iar butonul **Theme** o schimbă manual.
+Interfața arată ca un monitor de terapie intensivă pentru procese: ecran închis, urme „fosforescente”, cifre mari pentru semnele vitale.
+
+- **Pulsul.** Fiecare rulare are o linie de puls cu câte o bătaie pentru fiecare interval de o secundă. Înălțimea bătăii crește logaritmic cu numărul de syscall-uri. Un interval fără niciun syscall apare ca linie dreaptă: procesul n-a intrat în kernel. Așa arată rulările cpu-intensive, care doar calculează.
+- **Animații.** La prima afișare a unei rulări:
+  - cifrele pornesc de la zero și cresc până la valoarea reală;
+  - barele cresc de la bază;
+  - liniile de puls se desenează treptat, iar un punct luminos le parcurge continuu;
+  - peste grafice trece o linie de baleiaj.
+
+  La reîmprospătarea live nu se mai animă nimic, ca valorile să nu „sară”. Dacă sistemul are setat `prefers-reduced-motion`, animațiile sunt oprite complet.
+- **Culori.** Fazele folosesc cian (running), magenta (runnable) și chihlimbar (blocked), plus gri pentru unknown. Bucket-urile de durată sunt verzi, mai aprinse pentru apelurile mai lente. Ambele palete au trecut validatorul de culori pe acest fundal, inclusiv separarea pentru daltoniști.
+- **Diagnostic.** Alarmele cu același titlu sunt grupate, de exemplu „Blocked during fsync ×5”, cu link-uri către fiecare apel implicat.
 
 ## Demo rapid
 

@@ -137,7 +137,9 @@ class Library:
                     tot = totals(window(rec))
                     cells.append({"workload": workload, "ipc": ipc, "role": role,
                                   "samples": len(rec.samples), "calls": tot.calls,
-                                  "errors": tot.errors, "histogram": list(tot.histogram)})
+                                  "errors": tot.errors, "histogram": list(tot.histogram),
+                                  # calls per interval: the cell's pulse trace
+                                  "series": [x.syscall_count for x in rec.samples]})
         graded = {(r["workload"], r["ipc"], r["role"]): r["run_id"]
                   for r in self.runs() if r["graded"]}
         for cell in cells:
