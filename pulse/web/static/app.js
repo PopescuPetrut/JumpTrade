@@ -18,7 +18,6 @@ const STAGGER_MS = 14;
 let runsCache = null;
 let liveTimer = null;
 let renderToken = 0;
-let uid = 0;
 
 // ------------------------------------------------------------------ dom
 
@@ -114,29 +113,76 @@ function attachTip(el, title, rows) {
 
 // --------------------------------------------------------------- charts
 
-/* One heartbeat per interval; the R peak grows with log(calls). An interval
-   with no syscalls is a flat line: the process never entered the kernel. */
-function ecgPath(series, W, H) {
-  const n = Math.max(series.length, 1);
-  const w = W / n;
-  const base = H * 0.64;
-  const max = Math.max(1, ...series);
-  const amp = (v) => (v > 0 ? (0.18 + (0.82 * Math.log1p(v)) / Math.log1p(max)) * H * 0.56 : 0);
-  let d = `M0 ${base.toFixed(1)}`;
-  series.forEach((v, i) => {
-    const x = i * w, a = amp(v);
-    const p = (fx, dy) => ` L${(x + fx * w).toFixed(1)} ${(base + dy).toFixed(1)}`;
-    if (!a) { d += p(1, 0); return; }
-    d += p(0.28, 0) + p(0.34, -a * 0.1) + p(0.4, 0) + p(0.47, 0) + p(0.5, a * 0.14)
-      + p(0.55, -a) + p(0.6, a * 0.28) + p(0.64, 0) + p(0.74, 0) + p(0.8, -a * 0.16) + p(0.86, 0) + p(1, 0);
-  });
-  return d;
-}
-function ecg(series, W, H, d0) {
+/* Small line for the overview cells: calls per interval, linear, scaled to
+   the cell's own peak (printed next to it). */
+function spark(series, W, H, d0) {
   const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true" });
-  const d = ecgPath(series, W, H);
-  svg.append(delay(s("path", { class: "trace", d, pathLength: 1000, "vector-effect": "non-scaling-stroke" }), d0));
-  svg.append(delay(s("path", { class: "trace-head", d, pathLength: 1000, "vector-effect": "non-scaling-stroke" }), d0));
+  const n = series.length, max = Math.max(1, ...series), pad = 3;
+  const x = (i) => (n === 1 ? W / 2 : pad + ((W - 2 * pad) * i) / (n - 1));
+  const y = (v) => H - pad - ((H - 2 * pad) * v) / max;
+  svg.append(s("line", { class: "spark-base", x1: 0, x2: W, y1: H - pad, y2: H - pad }));
+  if (n === 1) {
+    svg.append(s("circle", { class: "spark-dot", cx: x(0), cy: y(series[0]), r: 2.5 }));
+    return svg;
+  }
+  const pts = series.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+  svg.append(s("path", { class: "spark-area", d: `M${x(0)},${H - pad} L${pts.join(" L")} L${x(n - 1)},${H - pad} Z` }));
+  svg.append(delay(s("path", { class: "spark-line draw", d: `M${pts.join(" L")}`, pathLength: 1000, "vector-effect": "non-scaling-stroke" }), d0));
+  return svg;
+}
+
+/* Line chart in the style of a training curve: linear axes, gridlines,
+   markers, and a crosshair that reads out the nearest point. */
+function lineChart({ points, label, yFmt, animate }) {
+  const W = 1100, H = 240, m = { l: 62, r: 16, t: 14, b: 30 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const xmax = Math.max(1e-9, ...points.map((p) => p.x));
+  const ymax = niceMax(Math.max(0, ...points.map((p) => p.y)));
+  const X = (v) => m.l + (points.length === 1 ? iw / 2 : (iw * v) / xmax);
+  const Y = (v) => m.t + ih - (ih * v) / ymax;
+  const svg = s("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label });
+  for (let i = 0; i <= 4; i++) {
+    const y = m.t + ih - (ih * i) / 4;
+    svg.append(s("line", { class: i ? "gl" : "bl", x1: m.l, x2: W - m.r, y1: y, y2: y }));
+    const t = s("text", { x: m.l - 8, y: y + 4, "text-anchor": "end" });
+    t.textContent = yFmt((ymax * i) / 4);
+    svg.append(t);
+  }
+  const xstep = niceMax(xmax / 6) / 2 || 1;
+  for (let v = 0; v <= xmax + 1e-9 && points.length > 1; v += xstep) {
+    svg.append(s("line", { class: "gl", x1: X(v), x2: X(v), y1: m.t, y2: m.t + ih }));
+    const t = s("text", { x: X(v), y: H - 10, "text-anchor": "middle" });
+    t.textContent = `${+v.toFixed(2)}s`;
+    svg.append(t);
+  }
+  const pts = points.map((p) => `${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`);
+  if (points.length > 1) {
+    svg.append(s("path", { class: "line-area", d: `M${X(points[0].x)},${Y(0)} L${pts.join(" L")} L${X(points.at(-1).x)},${Y(0)} Z` }));
+    svg.append(s("path", { class: `line ${animate ? "draw" : ""}`, d: `M${pts.join(" L")}`, pathLength: 1000 }));
+  }
+  const dots = points.length <= 120;
+  if (dots) points.forEach((p) => svg.append(s("circle", { class: "dot", cx: X(p.x), cy: Y(p.y), r: points.length > 40 ? 2 : 3 })));
+  // crosshair
+  const cross = s("line", { class: "cross", x1: 0, x2: 0, y1: m.t, y2: m.t + ih, visibility: "hidden" });
+  const ring = s("circle", { class: "ring", r: 5, visibility: "hidden" });
+  svg.append(cross, ring);
+  const hit = s("rect", { class: "hit", x: m.l, y: m.t, width: iw, height: ih });
+  const nearest = (evt) => {
+    const box = svg.getBoundingClientRect();
+    const px = ((evt.clientX - box.left) / box.width) * W;
+    let best = 0;
+    points.forEach((p, i) => { if (Math.abs(X(p.x) - px) < Math.abs(X(points[best].x) - px)) best = i; });
+    return best;
+  };
+  const show = (evt) => {
+    const i = nearest(evt), p = points[i];
+    cross.setAttribute("x1", X(p.x)); cross.setAttribute("x2", X(p.x)); cross.setAttribute("visibility", "visible");
+    ring.setAttribute("cx", X(p.x)); ring.setAttribute("cy", Y(p.y)); ring.setAttribute("visibility", "visible");
+    showTip(evt, p.title, [["b2", yFmt(p.y), p.unit || ""]]);
+  };
+  hit.addEventListener("pointermove", show);
+  hit.addEventListener("pointerleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); ring.setAttribute("visibility", "hidden"); });
+  svg.append(hit);
   return svg;
 }
 
@@ -145,18 +191,6 @@ function niceMax(v) {
   const p = 10 ** Math.floor(Math.log10(v));
   for (const m of [1, 2, 4, 6, 8, 10]) if (m * p >= v) return m * p; // quarter steps stay round
   return 10 * p;
-}
-
-function sweepFill(svg) {
-  const id = `sweep${++uid}`;
-  const g = s("linearGradient", { id, x1: 0, x2: 1, y1: 0, y2: 0 });
-  g.append(s("stop", { offset: "0", "stop-color": "#8ef0b0", "stop-opacity": "0" }));
-  g.append(s("stop", { offset: "0.85", "stop-color": "#8ef0b0", "stop-opacity": "0.08" }));
-  g.append(s("stop", { offset: "1", "stop-color": "#8ef0b0", "stop-opacity": "0.28" }));
-  const defs = s("defs");
-  defs.append(g);
-  svg.append(defs);
-  return `url(#${id})`;
 }
 
 /* Stacked columns per interval with one tooltip per column. */
@@ -198,10 +232,6 @@ function columns({ series, rows, fmt, label, animate }) {
       svg.append(t);
     }
   });
-  if (animate) {
-    const fill = sweepFill(svg);
-    svg.append(s("rect", { class: "sweepbar", x: m.l, y: m.t, width: iw * 0.08, height: ih, style: `fill:${fill};pointer-events:none` }));
-  }
   return svg;
 }
 
@@ -258,9 +288,9 @@ function route() {
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
   const token = ++renderToken;
   const params = new URLSearchParams(query || "");
-  app.replaceChildren(h("div", { class: "loading" }, "acquiring signal"));
+  app.replaceChildren(h("div", { class: "loading" }, "loading"));
   const fail = (err) => {
-    if (token === renderToken) app.replaceChildren(h("div", { class: "oops" }, h("b", {}, "NO SIGNAL  "), err.message));
+    if (token === renderToken) app.replaceChildren(h("div", { class: "oops" }, h("b", {}, "error  "), err.message));
   };
   if (view === "run") renderRun(decodeURIComponent(parts[1] || ""), token).catch(fail);
   else if (view === "compare") renderCompare(params.get("a"), params.get("b"), token).catch(fail);
@@ -294,21 +324,21 @@ async function renderOverview(token) {
     IPCS.flatMap((ipc) => ROLES.map((role) => {
       const c = byKey.get(`${w}|${ipc}|${role}`);
       const i = k++;
-      if (!c) return rise(h("div", { class: "bed empty" }, ipc === "net-iovec" && w !== "io-intensive" ? "—" : "no signal"), i * 0.25);
+      if (!c) return rise(h("div", { class: "bed empty" }, ipc === "net-iovec" && w !== "io-intensive" ? "—" : "no run"), i * 0.25);
       const strip = h("div", { class: "strip", role: "img", "aria-label": matrix.buckets.map((b, j) => `${b} ${c.histogram[j]}`).join(", ") });
       c.histogram.forEach((v, j) => { if (v) strip.append(h("span", { class: `sw-${bucketCls(j)}`, style: `flex:${v}` })); });
       const n = h("span", { class: "n" });
       countUp(n, c.calls, fmtInt, true);
-      const inner = [h("div", {}, n, h("span", { class: "u" }, "calls")), ecg(c.series, 200, 40, 200 + i * 45), strip,
-        h("div", { class: "sub" }, `${c.samples}s · ${fmtInt(c.errors)} err`)];
+      const inner = [h("div", {}, n, h("span", { class: "u" }, "calls")), spark(c.series, 200, 40, 200 + i * 40), strip,
+        h("div", { class: "sub" }, `${c.samples} interval${c.samples === 1 ? "" : "s"} · peak ${fmtInt(Math.max(...c.series))}`)];
       const bed = c.run_id ? h("a", { class: "bed", href: `#/run/${encodeURIComponent(c.run_id)}` }, inner) : h("div", { class: "bed" }, inner);
       attachTip(strip, `${w} · ${ipc} · ${role}`, () => matrix.buckets.map((b, j) => [bucketCls(j), `${fmtInt(c.histogram[j])} · ${pct(c.histogram[j], c.calls)}`, b]));
       return rise(bed, i * 0.25);
     }))));
 
   app.replaceChildren(
-    rise(h("div", { class: "ward-head" }, h("h2", {}, "The ward"),
-      h("p", {}, `${matrix.cells.length} runs, ${fmtInt(total)} syscalls. One beat per second of runtime; a flat line means the process stayed out of the kernel.`)), 0),
+    rise(h("div", { class: "ward-head" }, h("h2", {}, "Overview"),
+      h("p", {}, `${matrix.cells.length} runs, ${fmtInt(total)} syscalls. Each line is syscalls per interval (about 1 s), scaled to its own peak.`)), 0),
     rise(h("div", { class: "ward-env" }, envs.join("   ·   ")), 1),
     head, ...rows,
     rise(keys(matrix.buckets.map((b, i) => [bucketCls(i), b])), 4));
@@ -406,11 +436,15 @@ function drawRun(main, v, state) {
     sc ? vital("switches", "k-dim", sc.context_switches, fmtInt, sc.migrations !== null ? `${fmtInt(sc.migrations)} migr.` : "", animate) : null,
     vital("errors", t.errors ? "k-red" : "k-dim", t.errors, fmtInt, t.error_rate !== null ? `${(100 * t.error_rate).toFixed(2)}%` : "", animate));
 
-  const series = v.samples.map((x) => x.calls);
-  const peak = Math.max(0, ...series);
-  const trace = h("div", { class: "ecg" }, h("span", { class: "lbl" }, "SYSCALLS / INTERVAL"),
-    h("span", { class: "lbl r" }, `peak ${fmtInt(peak)} · ${fmtNs(t.duration_ns)}`), ecg(series, 1200, 130, 250));
-
+  const trace = h("div", { class: "section" },
+    kicker(h("b", {}, "syscalls over time"), "per interval · x = seconds since exec"),
+    lineChart({
+      label: "syscalls per interval over time", animate, yFmt: fmtInt,
+      points: v.samples.map((x) => ({
+        x: x.start_ns === null ? x.i : x.start_ns / 1e9, y: x.calls, unit: "syscalls",
+        title: x.start_ns === null ? `interval ${x.i}` : `${(x.start_ns / 1e9).toFixed(2)}s · ${fmtNs(x.elapsed_ns)} interval`,
+      })),
+    }));
   const tick = (x) => (x.start_ns !== null ? `${(x.start_ns / 1e9).toFixed(x.start_ns < 1e10 ? 1 : 0)}s` : `#${x.i}`);
   const hasSched = v.samples.some((x) => x.cpu_percent !== null);
   const time = hasSched ? h("div", { class: "section" },

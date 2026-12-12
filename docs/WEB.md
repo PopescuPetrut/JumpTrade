@@ -48,18 +48,12 @@ O înregistrare cu `status: "recording"` se reîncarcă singură la fiecare secu
 
 ## Aspect
 
-Interfața arată ca un monitor de terapie intensivă pentru procese: ecran închis, urme „fosforescente”, cifre mari pentru semnele vitale.
-
-- **Pulsul.** Fiecare rulare are o linie de puls cu câte o bătaie pentru fiecare interval de o secundă. Înălțimea bătăii crește logaritmic cu numărul de syscall-uri. Un interval fără niciun syscall apare ca linie dreaptă: procesul n-a intrat în kernel. Așa arată rulările cpu-intensive, care doar calculează.
-- **Animații.** La prima afișare a unei rulări:
-  - cifrele pornesc de la zero și cresc până la valoarea reală;
-  - barele cresc de la bază;
-  - liniile de puls se desenează treptat, iar un punct luminos le parcurge continuu;
-  - peste grafice trece o linie de baleiaj.
-
-  La reîmprospătarea live nu se mai animă nimic, ca valorile să nu „sară”. Dacă sistemul are setat `prefers-reduced-motion`, animațiile sunt oprite complet.
-- **Culori.** Fazele folosesc cian (running), magenta (runnable) și chihlimbar (blocked), plus gri pentru unknown. Bucket-urile de durată sunt verzi, mai aprinse pentru apelurile mai lente. Ambele palete au trecut validatorul de culori pe acest fundal, inclusiv separarea pentru daltoniști.
-- **Diagnostic.** Alarmele cu același titlu sunt grupate, de exemplu „Blocked during fsync ×5”, cu link-uri către fiecare apel implicat.
+Interfața are temă închisă, iar cifrele și etichetele sunt scrise cu font monospace. Graficele sunt clasice, cu scară liniară:
+- **Syscalls over time.** O curbă cu puncte, câte un punct pentru fiecare interval de aproximativ 1 s. Are axe cu valori, grilă și o linie verticală care urmărește mouse-ul și arată valoarea exactă. În Overview, fiecare rulare are o versiune mică a curbei, scalată la propriul maxim, iar maximul e scris dedesubt.
+- **Coloane per interval.** Timpul e împărțit în running, runnable și blocked, iar syscall-urile pe bucket-uri de durată.
+- **Animații discrete, doar la prima afișare.** Cifrele cresc de la zero, barele cresc de la bază, iar linia se desenează treptat. Sunt oprite dacă sistemul are setat `prefers-reduced-motion`.
+- **Culori.** Fazele folosesc cian (running), magenta (runnable) și chihlimbar (blocked), plus gri pentru unknown. Bucket-urile sunt verzi, mai aprinse pentru apelurile mai lente. Ambele palete au trecut validatorul de culori pe fundalul închis.
+- **Alarme.** Alarmele cu același titlu sunt grupate, de exemplu „Blocked during fsync ×5”, cu link-uri către fiecare apel.
 
 ## Demo rapid
 

@@ -1,4 +1,4 @@
-/* PULSE — a vital-signs monitor for processes.
+/* PULSE web. Dark instrument look.
    Phosphor-on-black on purpose: one dark theme, tuned by hand.
    Phase colors (running / blocked / runnable) and the bucket ramp were
    checked with the dataviz validator on this surface. */
@@ -42,8 +42,6 @@ html, body { margin: 0; background: var(--bg); color: var(--ink); }
 body {
   font: 14px/1.5 var(--sans);
   min-height: 100vh;
-  /* faint scanlines, like an old monitor */
-  background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px);
 }
 ::selection { background: var(--phosphor); color: var(--bg); }
 a { color: inherit; }
@@ -60,11 +58,7 @@ a { color: inherit; }
 }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
 .brand h1 { font: 700 20px/1 var(--mono); letter-spacing: 0.32em; margin: 0; color: var(--ink); }
-.beat { width: 92px; height: 28px; }
-.beat path { fill: none; stroke: var(--phosphor); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
-  stroke-dasharray: 60 1000; animation: beat 2.2s linear infinite; filter: drop-shadow(0 0 3px var(--phosphor)); }
-.beat .base { stroke: var(--line-2); stroke-dasharray: none; animation: none; filter: none; }
-@keyframes beat { from { stroke-dashoffset: 260; } to { stroke-dashoffset: -60; } }
+.mark { width: 22px; height: 22px; fill: var(--phosphor); }
 
 nav { display: flex; gap: 2px; font-family: var(--mono); font-size: 13px; }
 nav a { padding: 6px 12px; text-decoration: none; color: var(--dim); border-radius: 4px; letter-spacing: 0.06em; }
@@ -86,23 +80,14 @@ svg .grow-x { transform-box: fill-box; transform-origin: 0 50%;
   animation: growx 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--d, 0ms); }
 @keyframes growx { from { transform: scaleX(0); } }
 
-.trace { fill: none; stroke: var(--phosphor); stroke-width: 1.6; stroke-linejoin: round;
-  stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: draw 1.6s ease-out forwards;
-  animation-delay: var(--d, 0ms); }
-.trace-head { fill: none; stroke: var(--glow); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
-  stroke-dasharray: 14 986; stroke-dashoffset: 14; filter: drop-shadow(0 0 4px var(--glow));
-  animation: sweep 3.2s linear infinite; animation-delay: calc(var(--d, 0ms) + 1.4s); opacity: 0; }
+.draw { stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: draw 1.4s ease-out forwards; animation-delay: var(--d, 0ms); }
 @keyframes draw { to { stroke-dashoffset: 0; } }
-@keyframes sweep { 0% { stroke-dashoffset: 14; opacity: 1; } 92% { opacity: 1; } 100% { stroke-dashoffset: -986; opacity: 0; } }
 
-.sweepbar { animation: scan 5s linear infinite; }
-@keyframes scan { from { transform: translateX(-8%); } to { transform: translateX(100%); } }
 
 .static * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .trace { stroke-dashoffset: 0; }
-  .trace-head, .sweepbar { display: none; }
+  .draw { stroke-dashoffset: 0; }
 }
 
 /* ----------------------------------------------------------- labels */
@@ -141,7 +126,7 @@ svg .grow-x { transform-box: fill-box; transform-origin: 0 50%;
   transition: border-color 0.2s, transform 0.2s, background 0.2s;
 }
 a.bed:hover { border-color: var(--phosphor); transform: translateY(-2px); background: var(--panel-2); }
-a.bed:hover .trace { stroke: var(--glow); }
+a.bed:hover .spark-line { stroke: var(--glow); }
 .bed .n { font: 700 20px/1 var(--mono); letter-spacing: -0.02em; }
 .bed .u { font: 10px var(--mono); color: var(--dim); margin-left: 4px; }
 .bed svg { display: block; width: 100%; height: 40px; margin: 6px 0 6px; }
@@ -193,13 +178,17 @@ a.bed:hover .trace { stroke: var(--glow); }
 .k-green { color: var(--phosphor); } .k-run { color: var(--running); } .k-blk { color: var(--blocked); }
 .k-rbl { color: var(--runnable); } .k-dim { color: var(--dim); } .k-red { color: var(--alarm); }
 
-.ecg { position: relative; margin-top: 26px; border: 1px solid var(--line); border-radius: 6px; background:
-  linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 25%,
-  linear-gradient(90deg, rgba(31, 43, 40, 0.6) 1px, transparent 1px) 0 0 / 40px 100%, var(--panel); }
-.ecg { padding-top: 26px; }
-.ecg svg { display: block; width: 100%; height: 120px; }
-.ecg .lbl { position: absolute; left: 12px; top: 8px; font: 10px var(--mono); letter-spacing: 0.16em; color: var(--phosphor); }
-.ecg .lbl.r { left: auto; right: 12px; color: var(--faint); }
+.spark-base { stroke: var(--line-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.spark-line { fill: none; stroke: var(--phosphor); stroke-width: 1.5; stroke-linejoin: round; }
+.spark-area { fill: var(--phosphor); opacity: 0.12; }
+.spark-dot { fill: var(--phosphor); }
+
+svg.chart .line { fill: none; stroke: var(--phosphor); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+svg.chart .line-area { fill: var(--phosphor); opacity: 0.08; }
+svg.chart .dot { fill: var(--bg); stroke: var(--phosphor); stroke-width: 1.5; }
+svg.chart .cross { stroke: var(--dim); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+svg.chart .ring { fill: var(--phosphor); stroke: var(--bg); stroke-width: 2; pointer-events: none; }
+svg.chart text.axis-name { fill: var(--faint); }
 
 svg.chart { display: block; width: 100%; height: auto; overflow: visible; }
 svg.chart text { fill: var(--dim); font: 10.5px var(--mono); }
