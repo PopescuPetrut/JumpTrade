@@ -171,7 +171,7 @@ In one second, 527 `fsync` calls took 0.95 s of syscall time and the process was
 
 ### 3. PULSE analysis tools (`uv run pulse ...`)
 
-The tools read the same recordings, live or after the run. There are 82 tests (`uv run pytest`). See [docs/TUI.md](docs/TUI.md).
+The tools read the same recordings, live or after the run. There are 99 tests (`uv run pytest`). See [docs/TUI.md](docs/TUI.md) and [docs/WEB.md](docs/WEB.md).
 
 - **`pulse summary <recording>`**: totals, histogram, tail percentiles and the slowest calls with their phases. For percentiles it uses exact values from the events when it can, and otherwise reports an interval from the bins, labelled as such.
 - **`pulse analyze <recording>`**: findings with evidence pointers (JSON pointers into the recording), alternative explanations and a testable next experiment. For example, on the market-data TCP producer:
@@ -180,6 +180,65 @@ The tools read the same recordings, live or after the run. There are 82 tests (`
   - `compare` shows metric deltas between two runs and lists the configuration differences.
   - `check` is a regression check. It needs at least 3 runs per side and returns exit codes 0, 1 or 2. Limits are compared with exact fractions.
 - **`pulse replay` / `pulse live`**: a Textual terminal UI with an interval view, a sparkline, a list of incidents above the budget and details for each call.
+- **`pulse web`**: a local, read-only web view of all recordings. It has:
+  - an overview matrix with a sparkline per run;
+  - per run: syscalls over time, time per interval split by phase, page faults, the histogram and tails, grouped findings with clickable evidence, and the slowest calls;
+  - side-by-side comparison of two runs.
+
+  Every number comes from the same `pulse.core` code as the CLI, so the views cannot disagree. It uses only the Python standard library and plain SVG, without a CDN.
+
+### 4. Page faults: minor, major, in-syscall, handling time
+
+**What it does.** In full mode, every sample gets a `page_faults` object for that interval:
+- `total`, `minor` and `major`;
+- `in_syscall`: faults taken while a syscall of the same thread was running, such as `copy_to_user` touching a fresh buffer;
+- `duration_histogram_us`: handling time, using the syscall bucket edges (<10, <100, <1000, <10000, ≥10000 µs).
+
+**How.** `fentry`/`fexit` hooks on `handle_mm_fault`, the function that resolves every user fault and `get_user_pages` fault, and that returns the classification. Counting copies `mm_account_fault`, which feeds the kernel's own `min_flt` and `maj_flt`:
+- an attempt that returns `VM_FAULT_RETRY` is not counted, and its retry is;
+- faults that fail (`VM_FAULT_ERROR`) are not counted;
+- a fault is major if it returned `VM_FAULT_MAJOR` or was a retry.
+
+The handling time runs from the first attempt to completion, so a major fault includes its disk read. If the kernel cannot attach `fentry`, the observer prints a warning and runs without page faults instead of failing.
+
+**How it was verified.** `python3 scripts/fault_check.py` (kernel 7.0.0-44, recording `results/bonus/faults-check-d6857695`) runs a probe whose faults are known. Its three phases are separated by sleeps longer than 1 s:
+
+| interval | probe does | minor | major | in_syscall | handling time (µs buckets) |
+|---|---|---:|---:|---:|---|
+| 0 s | touches 20,000 anonymous pages (`MADV_NOHUGEPAGE`) and writes a 1,000-page file through `mmap` | 21,051 | 1 | 0 | 21,024 under 10 µs |
+| 1 s | reads the 1,000 pages after `fsync` + `POSIX_FADV_DONTNEED`, with readahead off (`MADV_RANDOM`) | 0 | **1,000** | 0 | 974 in 10–100 µs, 24 in 0.1–1 ms, 2 slower |
+| 2 s | `pread` of 256 pages into an untouched buffer | 259 | 0 | **256** | 257 under 10 µs |
+
+- **Cross-check against the kernel.** In total the observer counted 21,310 minor and 1,001 major faults. The probe's own `getrusage()` reported 21,378 minor and **1,001** major. The 68 extra minor faults belong to `/bin/sh`, which runs in the same process before it `exec`s the probe, while the observer starts counting at the exec.
+- **Unit checks.** `pytest` covers parsing, merging across samples and the validator rules: `total = minor + major`, histogram + `untimed` = `total`, and `in_syscall` ≤ `total`.
+
+**Example output** (interval 1, the major-fault phase):
+```json
+{"start_ns": 1001518295, "elapsed_ns": 1000945918, "syscall_count": 3,
+ "page_faults": {"total": 1000, "minor": 0, "major": 1000, "in_syscall": 0, "untimed": 0,
+                 "duration_histogram_us": [0, 974, 24, 1, 1]}}
+```
+
+**What it shows.**
+- Only 3 syscalls ran in that second, yet the process did 1,000 disk reads. Syscall statistics alone cannot see I/O that happens through a memory mapping; fault counts do.
+- The faults during start-up (interval 0) are normal initialisation, not memory pressure. That is why counts are per interval and should be read next to the process phase.
+- Most major faults took only 10–100 µs, because the 1,000 pages were consecutive on disk and the drive served them from its own cache.
+
+**Limitation.** The graded runs were recorded before this feature, so their recordings have no `page_faults`.
+
+### 5. Observer command-line options
+
+```
+observer PID [--interval-ms N] [--duration-s N] [--output FILE] [--wait-exec [--threshold-ns N]]
+```
+- `--interval-ms`: sampling interval, 10 ms to 1 h. The default is 1000, as the assignment requires.
+- `--duration-s`: stop after N seconds. The last sample closes exactly at that point.
+- `--output FILE`: write the JSON lines to a file. In launch mode, the `READY` handshake still goes to stdout, so `run.sh` and the runner work as before.
+- `--help`; invalid values are rejected with a specific message and exit 1.
+
+Parsing uses `getopt_long`. The runner protocol (`--wait-exec`, `--threshold-ns`) is unchanged.
+
+**How it was verified.** `scripts/fault_check.py` attaches to a sleeping process with `--interval-ms 250 --duration-s 2 --output FILE`. The observer exited 0 after 2.26 s and wrote exactly **8** samples to the file, with nothing on stdout. The 0.26 s above 2 s is sudo and BPF load time before the observer's clock starts. Every invalid input (no PID, two PIDs, interval below 10 ms, non-numeric values, duration 0, `--threshold-ns` without `--wait-exec`, unknown option, unwritable output path) was tried by hand and rejected.
 
 ### Bonus experiment A: TCP batching (`net` vs `net-iovec`, io-intensive)
 

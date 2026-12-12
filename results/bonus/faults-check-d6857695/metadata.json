@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "run_id": "faults-check-d6857695",
+  "workload": "faults-probe",
+  "ipc": "none",
+  "role": "other",
+  "pid": 84000,
+  "revision": "dca204bd04d4e66d8cd5a263eb22e75e238e1995",
+  "environment": "petrut-laptop",
+  "kernel": "7.0.0-44-generic",
+  "mode": "full",
+  "capture": "launch",
+  "status": "complete",
+  "exec_seen": true,
+  "exit_seen": true,
+  "threshold_ns": 1000000,
+  "notes": [
+    "scripts/sched_check.py faults"
+  ],
+  "eligible_events": 3,
+  "dropped_events": 0,
+  "duration_ns": 2738582104
+}

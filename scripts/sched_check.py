@@ -54,7 +54,7 @@ def record(mode, sudo, args=()):
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         environment=platform.node(), kernel=platform.release(), mode="full",
         capture="launch", status="recording", exec_seen=False, exit_seen=False,
-        threshold_ns=THRESHOLD_NS, notes=[f"scripts/sched_check.py {mode}"],
+        threshold_ns=THRESHOLD_NS, notes=[f"scripts/{Path(sys.argv[0]).name} {mode}"],
     )
     write_metadata(recording, meta)
     command = [*sudo, str(OBSERVER), str(probe.pid), "--wait-exec",
