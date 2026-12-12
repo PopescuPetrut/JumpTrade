@@ -2,10 +2,10 @@
 # One command for evaluators: checks the machine, builds, tests, runs the
 # observer on real workloads and prints your results next to ours.
 #
-#   ./run_all          ~1-2 min: all 3 IPC mechanisms x producer/consumer
-#                      (market-data), each checked against what it must do
-#   ./run_all --full   all 18 runs + net-iovec (several minutes: io-intensive
-#                      is ~20 s per run on an SSD, cpu-intensive shm ~100 s)
+#   ./run_all          ~7 min on an SSD: all 3 workloads (market-data,
+#                      cpu-intensive, io-intensive) x 3 IPC x producer/consumer
+#                      + net-iovec; cpu-intensive shm is ~100 s per run
+#   ./run_all --quick  ~1 min: market-data only (6 runs)
 #   --no-ui            stop after the verdict table; by default it then opens
 #                      the web interface in the browser and the terminal UI in
 #                      a terminal next to this one (Ctrl-C here stops them)
@@ -15,14 +15,15 @@
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
-full=0
+full=1
 ui=1
 for arg in "$@"; do
 	case $arg in
 		--full) full=1 ;;
+		--quick) full=0 ;;
 		--no-ui) ui=0 ;;
 		-h|--help) sed -n '2,15p' "$0"; exit 0 ;;
-		*) echo "unknown option $arg (use --full, --no-ui)"; exit 2 ;;
+		*) echo "unknown option $arg (use --quick, --no-ui)"; exit 2 ;;
 	esac
 done
 steps=5

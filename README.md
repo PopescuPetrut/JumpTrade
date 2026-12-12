@@ -3,8 +3,9 @@
 ## How to run (start here)
 
 ```console
-./run_all            # ~2 min: check tools, build, unit test, run the observer, verdict table, interfaces
-./run_all --full     # same, for all 18 configurations + net-iovec (several minutes)
+./run_all            # everything: check tools, build, unit test, all 3 workloads x 3 IPC x producer/consumer
+                     # + net-iovec (20 runs, ~7 min on an SSD), verdict table, web + terminal interfaces
+./run_all --quick    # market-data only, ~1 min
 ./run_all --no-ui    # stop after the verdict table
 ```
 
