@@ -2,7 +2,7 @@
 
 **Demo question** — Two syscalls took 12 ms each. Was the thread blocked, waiting for CPU time, or running? Select a spike, replay the evidence, then compare a second run against a latency budget.
 
-The [assignment](../README.md) defines grading. The [v1 contract](recording-schema.md), [fixtures](fixtures/) and [validator](validate.py) are available now. The collector extensions, runner changes and interfaces below are planned.
+The [assignment](../README.md) defines grading. The [v1 contract](recording-schema.md), [fixtures](fixtures/) and [validator](validate.py) are available now. The collector supports synchronized launch, per-syscall breakdowns, duration bins and slow-call events. Scheduler metrics and the interfaces below are planned.
 
 ## Team boundaries
 
@@ -54,7 +54,7 @@ Start long runs early. Serialize workload pairs because socket paths, ports, log
 
 ## Capture correctness
 
-The [starter runner](../run.sh) starts observation last. The [SHM producer](../market-data/shm/producer.c) only waits **before inserting into a full buffer**. Its 100 updates fit in [100 slots](../market-data/shm/include/utils.h). It never tries to insert number 101. It can exit during the runner's 500 ms sleep. The consumer can still read every update. The observer can't retrieve past calls such as the producer's mmap and close. A correct application run can therefore yield a useless recording.
+The original starter runner attached the observer last. The [SHM producer](../market-data/shm/producer.c) only waits **before inserting into a full buffer**. Its 100 updates fit in [100 slots](../market-data/shm/include/utils.h). It never tries to insert number 101. It can exit during the runner's 500 ms sleep. The consumer can still read every update. The observer can't retrieve past calls such as the producer's mmap and close. The [current runner](../scripts/run_workload.py) attaches before the selected program starts.
 
 1. Prepare the selected target as a stopped child before exec. Verify the stop, configure the observer for its PID and wait for explicit readiness after all hooks attach. Time out and clean up both children on failure. Never start a second connection to test socket readiness because the server accepts one client.
 2. Always execute the producer binary first. When profiling the producer, resume it after attach, then start the consumer after the starter's 500 ms delay. When profiling the consumer, finish attaching to the stopped consumer **before** starting the producer. Resume the consumer after the same delay. The delay keeps the original startup convention and cannot guarantee readiness. Check both exit codes, even when the SHM producer has already exited successfully.
@@ -66,6 +66,7 @@ The [starter runner](../run.sh) starts observation last. The [SHM producer](../m
 
 - Filter by TGID, match syscall entry and exit by thread identity in a shared hash. Threads can move CPUs between entry and exit. On exit count matched calls, negative returns, duration buckets and optional per-syscall totals. Track missing starts, unmatched exits and thread cleanup separately. Sum per-CPU snapshots and subtract the previous snapshot.
 - Keep aggregate counters for **all** matched calls. When duration ≥ threshold, increment `eligible_events` before reserving ring space. Count reservation failures in `dropped_events`. Poll continuously between sample deadlines. Reconcile both counters with the persisted events after draining. A write failure invalidates the run.
+- In full mode the kernel also aggregates by syscall number and power-of-two duration bin. Two per-CPU slots alternate each interval so a previous maximum cannot carry over. User space sums counts, errors and total time across CPUs, takes the largest maximum and clears the inactive slot. The build generates names from the native ABI's syscall headers.
 - Per-CPU reads and separate maps can straddle a syscall exit. Build the mandatory count from the five histogram deltas. Emit optional per-call breakdowns and fine histograms only when consistent with that sample. Flag discrepancies in the run notes. Do not silently adjust totals or use missing bins as zeros.
 - For each tracked TID maintain its current state and last transition time. On switch-out, charge running time, then enter runnable if preempted or still ready, otherwise blocked. On wakeup move blocked to runnable. On switch-in charge runnable delay and resume running. Include new-task wakeups. Use the event's target or prev/next TIDs, as the current task can be the waker. Count switch-outs, and optionally migrations. Clean up on thread exit.
 - Save cumulative thread-state counters at syscall entry. At exit account for the open state and subtract that baseline. This handles calls spanning sample boundaries. If transitions are missing or inconsistent, mark decomposition unknown or partial. Never infer disk latency solely from a blocked fsync. For interval scheduler totals split open states at boundaries or omit those totals until supported.
@@ -91,3 +92,31 @@ The [starter runner](../run.sh) starts observation last. The [SHM producer](../m
 - Normalize counts per completed update and disclose unequal work. CPU SHM uses 50,000 values × 5,000 sequences on the producer versus 10,000 × 3,000 on sockets. The [CPU UNIX producer](../cpu-intensive/unix-sock/producer.c) computes all values before sending them in [groups of up to 1,024](../cpu-intensive/unix-sock/include/utils.h). Its consumer reads the whole array before computing. The [CPU TCP producer](../cpu-intensive/net-sock/producer.c) sends each result immediately. Expect different overlap, wait times and syscall counts even with the same computation. Avoid ranking transports by raw runtime. Archive I/O logs before subsequent runs overwrite them.
 - Measure overhead with the same launcher and workload, observer off/basic/full, UI off. Time the same start and end events outside the observer, exclude builds, warm up, interleave at least three repeats per mode, report median and range. Overhead % = 100 × (observed median / baseline median − 1). Keep negative values and disclose noise.
 - Demo offline. Replay a real slow call, inspect evidence, change the budget, compare the two TCP variants and show overhead. If the hypothesis fails, show what the data actually says.
+
+### Cross-check the SHM consumer with strace
+
+Run `./run.sh market-data shm consumer --threshold-ns 0` from the repository root. Set `recording` to the directory printed by that run. Use the same binaries and host for both tools. Install `strace` if needed and run one workload pair at a time.
+
+```bash
+recording=results/recordings/market-data-shm-consumer-ef039d94b645  # replace with your run
+(
+    set -eu
+    python3 docs/validate.py "$recording" results/market-data-shm-consumer.json
+    trace=$(mktemp)
+    echo "Saving strace output to $trace"
+    (
+        cd market-data/shm
+        if [ -e /dev/shm/shm-object-name ]; then
+            echo "SHM object in use or left over from an earlier run" >&2
+            exit 1
+        fi
+        ../../bazel-bin/market-data/md-shm-producer >/dev/null
+        strace -qq -o "$trace" ../../bazel-bin/market-data/md-shm-consumer >/dev/null
+    )
+    python3 scripts/compare_strace.py "$recording" "$trace"
+)
+```
+
+The producer can finish first because all 100 updates fit in this buffer. Other workloads may need a concurrent consumer. The [comparison script](../scripts/compare_strace.py) checks call order and error numbers for one thread. It excludes the initial `execve` because its entry preceded capture and the final `exit_group` because it never returns. Separate runs can differ with scheduling or library versions. Use this check for coverage only. Tracing affects timings.
+
+**WSL2 development result** (`market-data-shm-consumer-ef039d94b645`). All 39 comparable calls matched, with zero dropped events, unmatched exits or failed inserts. The consumer ran for 1.620 ms. Its slowest call was an `openat` at 48.667 µs, below the default 100 µs event threshold. The separate trace showed two expected failures. The loader checked for an absent optional `/etc/ld.so.preload` file (`ENOENT`) and `ioctl` checked whether stdout redirected to `/dev/null` was a terminal (`ENOTTY`). The sole `read` loaded part of libc. The consumer accessed packets through the shared mapping and made no `futex` calls in this run. Repeat on the course VM for the report.

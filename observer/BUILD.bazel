@@ -40,9 +40,25 @@ cc_library(
     includes = ["."],
 )
 
+# Use the native userspace ABI, which differs between x86-64 and arm64.
+genrule(
+    name = "syscall_names",
+    outs = ["syscall_names.inc"],
+    cmd = """
+        cc -dM -E -include sys/syscall.h - </dev/null |
+            awk '$$2 ~ /^SYS_[[:alnum:]_]+$$/ {
+                printf "[%s] = \\"%s\\",\\n", $$2, substr($$2, 5)
+            }' | LC_ALL=C sort > $@
+        test -s $@
+    """,
+)
+
 cc_binary(
     name = "observer",
     srcs = [
+        ":syscall_names",
+        "detail.c",
+        "detail.h",
         "main.c",
         "observer.h",
     ],

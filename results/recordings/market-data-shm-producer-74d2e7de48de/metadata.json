@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "run_id": "market-data-shm-producer-74d2e7de48de",
+  "workload": "market-data",
+  "ipc": "shm",
+  "role": "producer",
+  "revision": "c3905569640de45c370d0fcf0c7243c3ebfced83-dirty",
+  "environment": "racheta",
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "mode": "basic",
+  "capture": "launch",
+  "status": "complete",
+  "exec_seen": true,
+  "exit_seen": true,
+  "launch_delay_ns": 500000000,
+  "pid": 42413,
+  "duration_ns": 1000734
+}
