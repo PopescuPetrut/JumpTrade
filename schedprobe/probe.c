@@ -10,6 +10,8 @@
  *   probe faults DIR anonymous, file-backed and in-syscall page faults of
  *                    known counts (see faults() below), for
  *                    scripts/fault_check.py; writes DIR/rusage.json
+ *   probe loop N OUT N empty syscalls (getpid) timed with the vDSO clock;
+ *                    writes ns per call to OUT, for scripts/overhead_check.py
  */
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -20,6 +22,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -181,6 +184,28 @@ static int faults(const char *dir)
 	return 0;
 }
 
+/* Cost of one syscall as the target sees it: the observer's sys_enter and
+ * sys_exit programs run inside every one of these calls. */
+static int loop(long n, const char *path)
+{
+	char out[128];
+	long start, ns;
+	int fd, len;
+
+	for (long i = 0; i < n / 10; i++) /* warm-up: caches, CPU frequency */
+		syscall(SYS_getpid);
+	start = now_ns();
+	for (long i = 0; i < n; i++)
+		syscall(SYS_getpid);
+	ns = now_ns() - start;
+	len = snprintf(out, sizeof(out), "{\"calls\":%ld,\"ns\":%ld}\n", n, ns);
+	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (fd < 0 || write(fd, out, len) != len)
+		return perror("loop"), 1;
+	close(fd);
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc == 2 && !strcmp(argv[1], "blocked"))
@@ -189,6 +214,8 @@ int main(int argc, char **argv)
 		return runnable();
 	if (argc == 3 && !strcmp(argv[1], "faults"))
 		return faults(argv[2]);
-	fprintf(stderr, "usage: %s blocked|runnable|faults DIR\n", argv[0]);
+	if (argc == 4 && !strcmp(argv[1], "loop") && atol(argv[2]) > 0)
+		return loop(atol(argv[2]), argv[3]);
+	fprintf(stderr, "usage: %s blocked|runnable|faults DIR|loop N OUT\n", argv[0]);
 	return 2;
 }
