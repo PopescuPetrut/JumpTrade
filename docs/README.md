@@ -17,7 +17,7 @@ python3 docs/validate.py
 
 Expect two successful recordings with five calls and one detailed event each, followed by a successful comparison check. These files are synthetic development inputs. Keep them out of the [graded results](../README.md#evaluation).
 
-- Read [the schedule and ownership](architecture.md) and [the v1 contract](recording-schema.md). The collector extensions and all `pulse` commands are still to be built.
+- Read [the schedule and ownership](architecture.md) and [the v1 contract](recording-schema.md). The collector can already emit detailed syscall events. Scheduler phases and the `pulse` commands are still planned.
 - Start the reader in `pulse/core/`. Load [blocked](fixtures/blocked/) and [runnable](fixtures/runnable/) from arbitrary directory paths. Use metadata for identity. Fixture directory names differ from their run IDs.
 - Compute results from the raw streams. The two `analysis.json` files and [comparison.json](fixtures/comparison.json) are examples of expected output. Replay must work if those files are absent.
 
@@ -45,6 +45,6 @@ Both calls ran for 0.5 ms. The blocked fixture spent 11 ms blocked and 0.5 ms ru
 
 ## Integrating real captures
 
-Mihai will share a validated VM recording under `results/recordings/<run_id>/`. The first capture may have no event stream, scheduler data or fine bins. Keep the overview usable and show unavailable detail explicitly. The seven-field `results/*.json` files support aggregate plots only.
+Use [the recording commands](recording-schema.md#capturing-data-for-replay) to capture on WSL or the VM. The first basic capture has no event stream, scheduler data or fine bins. Full captures add syscall details and events, with scheduling still to come. Keep the overview usable and show unavailable detail explicitly. The seven-field `results/*.json` files support aggregate plots only.
 
 Check a real short run together before building extra views. For [REPORT.md requirements](../README.md#2-analysis), B supplies tables, interpreted findings and demo steps. A supplies capture methods, overhead and limitations. Document each implemented bonus with its method, measured example and interpretation.

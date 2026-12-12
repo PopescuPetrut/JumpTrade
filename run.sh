@@ -1,43 +1,12 @@
 #!/bin/bash
-# Usage: ./run.sh <workload> <ipc> [role]
+# Usage: ./run.sh <workload> <ipc> [role] [--basic | --threshold-ns N]
 #   workload: market-data | cpu-intensive | io-intensive
-#   ipc:      shm | unix | net
+#   ipc:      shm | unix | net | net-iovec (I/O only)
 #   role:     consumer (default) | producer
 # Output:     results/<workload>-<ipc>-<role>.json (one JSON object per line)
 
 set -euo pipefail
 
-usage() {
-	echo "Usage: $0 <market-data|cpu-intensive|io-intensive> <shm|unix|net> [consumer|producer]" >&2
-	exit 1
-}
-
-[ $# -ge 2 ] || usage
-workload=$1
-ipc=$2
-role=${3:-consumer}
-
-case $workload in
-market-data) prefix=md ;;
-cpu-intensive) prefix=cpuint ;;
-io-intensive) prefix=io ;;
-*) usage ;;
-esac
-
-case $ipc in
-shm) dir=shm ;;
-unix) dir=unix-sock ;;
-net) dir=net-sock ;;
-*) usage ;;
-esac
-
-case $role in
-consumer | producer) ;;
-*) usage ;;
-esac
-
 root=$(cd "$(dirname "$0")" && pwd)
 cd "$root"
-bazel build //... >/dev/null
-
-exec python3 scripts/run_workload.py "$workload" "$ipc" "$role" "$prefix" "$dir"
+exec python3 scripts/run_workload.py "$@"

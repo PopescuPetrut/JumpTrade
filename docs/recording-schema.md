@@ -7,7 +7,7 @@ The schema defines wire keys, required fields and types. This document defines s
 ## Handoff
 
 - Keep `observer PID` and `./run.sh <workload> <shm|unix|net> [consumer|producer]`. The original stdout and `results/<workload>-<ipc>-<role>.json` remain JSON Lines with the seven assignment keys, one object per sample. Preserve the existing bucket order. No events or log text in that stream.
-- For recorded launches the runner starts `observer PID --wait-exec` on a stopped target. This private pipe starts with `READY` after attachment, then each JSON line adds `start_ns` and `elapsed_ns` to the seven grading fields. The unprivileged runner writes the seven-field grading file and adds the run ID and schema version to the extended samples in a fresh `results/recordings/<run_id>/`. It publishes metadata atomically and replaces the grading file only after success. The current basic mode omits the optional event stream and scheduler detail.
+- For recorded launches the runner starts `observer PID --wait-exec [--threshold-ns N]` on a stopped target. The private pipe starts with `READY` after attachment. Sample lines add `start_ns` and `elapsed_ns` to the seven grading fields. Full mode interleaves `slow_syscall` records with samples and ends with a private `stream_end` message carrying the two event counters. The unprivileged runner splits these streams, adds run ID and schema version, and publishes metadata atomically in `results/recordings/<run_id>/`. It replaces the seven-field grading file only after success.
 - The planned interface commands are `pulse live DIR`, `pulse replay DIR`, `pulse compare A B`, `pulse check BASELINE_GROUP CANDIDATE_GROUP --metric max_syscall_ns --limit-percent 10` and `pulse web DIR`. A group is a directory containing one subdirectory per repeat. Basic grading files can be graphed alone with unknown coverage. Do not invent timing or replay detail for them.
 - UTF-8. One complete object per JSONL line with a trailing newline. Live readers wait for incomplete lines. Reject an unterminated record on finalization. Ignore unknown optional keys in v1. Reject unsupported schema versions. Missing optional fields mean unavailable. Zero means measured zero.
 
@@ -16,10 +16,25 @@ The schema defines wire keys, required fields and types. This document defines s
 | Grading file outside the recording | grading_sample per line | A, runner |
 | `metadata.json` | metadata | A, runner |
 | `samples.jsonl` | sample per line | A, runner from collector pipe |
-| `events.jsonl` | event per line, may be empty | A, observer when threshold enabled |
+| `events.jsonl` | event per line, may be empty | A, runner from collector pipe when threshold enabled |
 | `analysis.json` | analysis, source local | B, optional offline output |
 | `ai-analysis.json` | analysis, source ai | B, optional annotation |
 | `comparison.json` outside either recording | comparison per metric | B, optional check output |
+
+## Capturing data for replay
+
+Run from the repository root in WSL or the VM. The runner builds the binaries and prompts for sudo if needed. Only the observer needs tracing privileges.
+
+```bash
+./run.sh market-data shm consumer --threshold-ns 0
+./run.sh io-intensive net consumer
+./run.sh io-intensive net-iovec consumer
+./run.sh market-data unix producer --basic
+```
+
+- Full mode is the default. It records individual events at or above 100,000 ns (100 µs) plus aggregate detail for all matched calls. An empty events file can be valid. A zero threshold records every matched call and is intended for short diagnostics. High event rates can affect timing or cause drops.
+- Basic mode omits the event stream and optional detail. Neither mode currently records scheduling phases. Display them as unavailable. Use the synthetic fixtures to develop phase views.
+- The runner prints the unique recording path. Pass that directory to `python3 docs/validate.py`. Repeated runs retain their recording directories but replace the grading file for the same workload, IPC and role. Keep official results from the course VM.
 
 ## Identity, completeness and time
 
@@ -32,7 +47,7 @@ The schema defines wire keys, required fields and types. This document defines s
 ## Samples and events
 
 - The five histogram buckets have exclusive upper limits 10,000, 100,000, 1,000,000 and 10,000,000 ns, then no limit. Their sum equals `syscall_count`. Errors are matched negative returns. Unmatched exits and failed start inserts are separate diagnostics. A missing entry can occur on late attach or at the exec boundary. Disclose it.
-- If present, `syscalls` partitions the matched calls and errors by Linux syscall name, with `nr_<number>` fallback. Totals and maxima are per interval. Maxima require interval tracking in the collector, not subtraction of two lifetime maxima. Omit unsupported breakdowns.
+- If present, `syscalls` partitions the matched calls and errors by Linux syscall name, with `nr_<number>` fallback. Totals and maxima are per interval. The native syscall table covers IDs 0–511. An out-of-range ID or a counter mismatch at an interval boundary causes omission of the affected optional breakdown and a note in metadata. Detailed events still report the syscall name or number.
 - Optional `duration_bins` counts all matched calls, including fast ones. Key k represents durations (2^(k−1), 2^k] ns, except key 0 includes 0 and 1 ns. Omit empty bins. Sum equals the sample count. Merge by key numerically before computing percentiles.
 - Optional `scheduler.cpu_time_ns` is cumulative CPU time summed across target threads since origin. Everything else in scheduler is per interval. CPU percent = 100 × CPU delta / elapsed_ns and may exceed 100. Round to two decimal places or finer. Blocked and runnable are disjoint thread times. Do not add syscall wall time to these totals.
 - Set metadata `threshold_ns` when streaming matched calls with duration **≥ threshold**, including 0 for all calls. On finalization require `eligible_events` (independent count before ring reservation) and `dropped_events` (reservation failures), even if zero. The number of saved events plus drops must equal the eligible count. Without a threshold omit the file and both counters.
