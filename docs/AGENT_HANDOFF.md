@@ -1,16 +1,17 @@
-# PULSE | Collector handoff for the next coding agent
+# PULSE | eBPF collector handoff
 
 **12 December 2026 · JumpTrade OS hackathon · checkpoint `e61c37c`**
 
-Mihai is building the eBPF collector for a two-person team. **Start with one real slow syscall whose elapsed time can be divided into running, blocked and runnable time.** The current collector already measures the duration and saves the event. Scheduler attribution is the next piece. Preserve the working syscall observer and the recording format.
+The collector already records syscall durations, per-syscall statistics and thresholded events. **The next milestone is to split one real slow syscall into time running, time blocked and time ready but waiting for a CPU.** The v1 recording format already supports these fields.
 
-## 1. Paste this into the next session
+## 1. Continue the collector
 
-> I am Mihai, member A of the PULSE team. Read `docs/AGENT_HANDOFF.md`, starting with sections 2, 6, 7 and 8. Check the current Git state first. Continue implementing the collector in this checkout. We have working eBPF syscall statistics, synchronized launch, per-syscall breakdowns and loss-accounted ring-buffer events. Next implement scheduler correlation and per-call latency decomposition in full mode, then interval CPU and scheduling metrics where defensible. Use the existing v1 JSON fields. Test the transition logic without root, build with Bazel and verify the actual kernel behavior where possible. If sudo requires my terminal, give me the exact command and inspect the resulting files yourself. Preserve the seven grading fields, basic mode, the existing workloads and my teammate's work. Explain the important eBPF ideas in plain English. I handle Git commits and pushes. The final deliverables still include the 18 course-VM results and REPORT.md. If the deadline is close, prioritize those.
+1. Check the current source against the [checkpoint](#2-checkpoint) and run the [existing tests](#3-environment).
+2. Implement scheduler correlation in full mode using the [v1 fields](#6-wire-format) and [scheduler plan](#7-scheduler-plan). Preserve direct PID attach, basic mode and the seven grading fields.
+3. Test the transition logic without root, then verify blocked and runnable cases on a live kernel using the [test plan](#8-test-plan). Add interval CPU and scheduling metrics once open spans across sample boundaries are accounted for.
+4. Complete the [18 course-VM measurements](#9-vm-collection) and [report](#10-report-and-experiments). Both remain outstanding at this checkpoint.
 
-**For a fresh chat in this checkout** the file is available even before it is committed. **For a different clone or the course VM** transfer this file or include it in a commit first. A new clone also needs its own build and recordings.
-
-| If you have time for only one thing | Go to |
+| Task | Reference |
 |---|---|
 | Establish what is already working | [Checkpoint](#2-checkpoint) |
 | Recover the build or test environment | [Environment](#3-environment) |
@@ -20,19 +21,16 @@ Mihai is building the eBPF collector for a two-person team. **Start with one rea
 | Implement the next feature | [Scheduler plan](#7-scheduler-plan) |
 | Prove the measurements | [Test plan](#8-test-plan) |
 | Finish the graded work | [VM collection](#9-vm-collection) and [Report](#10-report-and-experiments) |
-| Coordinate with the teammate and rehearse | [Demo](#11-demo-and-team-handoff) |
-| Diagnose a problem or hand over again | [Troubleshooting](#12-troubleshooting) and [Final checklist](#13-final-checklist) |
+| Check replay integration | [Demo](#11-replay-and-demo) |
+| Diagnose a problem or verify completion | [Troubleshooting](#12-troubleshooting) and [Final checklist](#13-final-checklist) |
 
 ## 2. Checkpoint
 
-### Repository and working agreement
+### Repository and assignment constraints
 
-- Project directory in Mihai's WSL shell is `/home/mihai/Anul_2/SO/hackathon/JumpTrade`. Run commands below from the repository root unless a block changes directory.
-- GitHub repository is `PopescuPetrut/JumpTrade`. The observed local branch `main` and local tracking reference `origin/main` both pointed to `e61c37ccbe467572eb57dcd48e81063c5577bd3c`. This is a snapshot. Check for newer teammate work before editing.
-- Mihai commits and pushes. Leave changes unstaged unless he explicitly requests otherwise. Do not discard his results, rewrite history or change Git configuration. A teammate also works on the project. A divergence occurred earlier, so inspect the branch state before suggesting a push.
-- The initial time budget was about six hours for two people. The actual time remaining is unknown. The user mentioned 12% of a usage indicator remaining when requesting this handoff. That figure is unrelated to the competition deadline.
-- WSL is the development environment. The [assignment](https://cs-pub-ro.github.io/operating-systems/assignments/ebpf-observer/) and [local brief](../README.md) specify the Ubuntu 26.04 course VM for the experiments. No final VM measurements have been verified in this checkout.
-- Mihai is learning eBPF. Explain a change in terms of the kernel event being measured, the data kept between events and the observable test. Keep updates short during the hackathon. Give exact commands when his terminal is needed. Never ask him to paste credentials.
+- This document describes the collector at `e61c37ccbe467572eb57dcd48e81063c5577bd3c`. Check for subsequent changes before implementing the plan. Run commands from the repository root unless a block changes directory.
+- The [assignment](https://cs-pub-ro.github.io/operating-systems/assignments/ebpf-observer/) and [local brief](../README.md) specify the Ubuntu 26.04 course VM for the experiments. The verified development runs below used WSL2.
+- Keep the observer in C with eBPF and libbpf. Collect process metrics through eBPF. Leave the supplied workloads unchanged. Separate test workloads are allowed.
 
 ```bash
 git status --short --branch
@@ -42,7 +40,7 @@ git diff --cached --stat
 git ls-files results
 ```
 
-At handoff the only pre-existing local changes were untracked `results/market-data-shm-consumer.json` and `results/recordings/market-data-shm-consumer-ef039d94b645/`. The earlier WSL producer result and basic recording are already tracked. An agent starting in a fresh clone may see only the producer. This handoff is a separate documentation addition.
+The basic WSL producer capture is tracked. The full consumer example in section 5 was generated locally. To reproduce it in another checkout, run `./run.sh market-data shm consumer --threshold-ns 0` and use the new recording path printed by the runner.
 
 | Commit | What to look for |
 |---|---|
@@ -51,15 +49,15 @@ At handoff the only pre-existing local changes were untracked `results/market-da
 | `9ea5d4e` | Runner and smoke test scripts |
 | `e61c37c` | Per-syscall statistics, fine bins, thresholded ring buffer, recorder checks and strace comparison |
 
-### Division of work
+### Component boundaries
 
-| Owner | Scope |
+| Component | Scope |
 |---|---|
-| Mihai / A | `observer/`, `run.sh`, `scripts/`, capture correctness, scheduler tracing, WSL testing, VM experiments, overhead and method limitations |
-| Teammate / B | Python analysis shared by replay and live views, Textual terminal UI, budgets, tails, diagnosis, A/B and regression views, optional web and AI layers |
-| Both | Recording semantics, integration, experimental interpretation, report, presentation |
+| Collector and experiments | `observer/`, `run.sh`, `scripts/`, capture correctness, scheduler tracing, VM experiments and overhead |
+| Analysis and UI | Python recording reader, live view, replay, latency budgets, tail analysis, diagnosis and comparisons |
+| Integration | Recording semantics, experimental interpretation, report and presentation |
 
-There was no `pulse/` or `web/` implementation on this branch at the checkpoint. That says nothing about the teammate's branch. Coordinate changes to fields with B. They can already build from [their guide](README.md) and [fixtures](fixtures/).
+At this checkpoint the collector branch had no `pulse/` or `web/` implementation. Check the current reader against the [integration guide](README.md) and [fixtures](fixtures/) before changing any shared fields.
 
 ### Priority and grading
 
@@ -71,7 +69,7 @@ There was no `pulse/` or `web/` implementation on this branch at the checkpoint.
 | Additional tasks, up to 30 points | Per-syscall breakdown, thresholded events, ring buffer, strace comparison are implemented. Add real evidence and limitations for each claimed feature. Scheduler metrics, replay integration and overhead still need work. |
 | Presentation | Show a real incident, a comparison and the evidence supporting a diagnosis. Have an offline replay ready. |
 
-**Time pressure decision.** If the VM is available, check it early and begin a baseline set on a known working commit while developing on WSL. Keep different revisions and modes labeled. If time runs out, keep the complete validated baseline, report its configuration and demonstrate newer features on separately identified runs. Cut optional web features, external AI and extra probes before jeopardizing the required results or report. The assignment offers a menu of bonuses, with no requirement to finish every item.
+The required matrix can run on a working collector revision while scheduler development continues separately. Record the revision and mode for each experiment. Identify any later bonus runs separately in the report.
 
 ## 3. Environment
 
@@ -81,12 +79,12 @@ There was no `pulse/` or `web/` implementation on this branch at the checkpoint.
 |---|---|
 | OS and kernel | Ubuntu 24.04.4 LTS, `6.6.87.2-microsoft-standard-WSL2` |
 | Compiler and Python | Ubuntu Clang 18.1.3, Python 3.12.3 |
-| Bazel | Bazelisk at `~/.local/bin/bazel`, [.bazelversion](../.bazelversion) pins 9.3.3 |
-| bpftool | `~/.local/bin/bpftool` resolves locally to `/usr/lib/linux-tools-6.8.0-155/bpftool`, version 7.4.0 |
+| Bazel | Bazelisk, [.bazelversion](../.bazelversion) pins 9.3.3 |
+| bpftool | Version 7.4.0 |
 | libbpf | `pkg-config --modversion libbpf` returned 1.3.0. The bpftool build reports its own libbpf version. |
 | Kernel BTF | `/sys/kernel/btf/vmlinux` was available. Bazel generates `bazel-bin/observer/vmlinux.h` from the host. |
 
-The WSL user config `~/.bazelrc` contains `build --action_env=BPFTOOL=/home/mihai/.local/bin/bpftool`. This solved a local tool lookup problem. Keep machine-specific paths out of the repo. Use the VM's native packages and its own kernel BTF. The [build instructions](../README.md#building-and-running) cover the VM packages and Bazelisk.
+Use the target host's kernel BTF and toolchain. The [build instructions](../README.md#building-and-running) cover the VM packages and Bazelisk. If the shell finds a working bpftool but Bazel cannot, pass its path with `bazel build --action_env=BPFTOOL="$(command -v bpftool)" //...`.
 
 ```bash
 uname -r
@@ -97,7 +95,7 @@ bazel build //...
 ./run.sh --help
 ```
 
-A full build worked on WSL with 32 targets at this revision. A targeted edit can use `bazel build //observer:observer`. In a restricted agent shell the Bazel user cache may require filesystem approval. For a build that avoids changing the tracked lockfile, the earlier session used `bazel build --lockfile_mode=off //...`. The regular runner uses `bazel build //...`. Do not regenerate the project or install a custom WSL kernel merely because another environment has different tools.
+A full build worked on WSL with 32 targets at this revision. Use `bazel build //observer:observer` to rebuild only the collector. The runner builds all targets with `bazel build //...`.
 
 ### Checks that need no kernel privileges
 
@@ -120,11 +118,11 @@ python3 scripts/smoke_observer.py
 
 Run as the regular user. The scripts obtain sudo for the observer. The manual attach form is `sudo ./bazel-bin/observer/observer PID` with a real numerical PID. The normal attach CLI runs until interrupted. It prints seven-field JSON lines and sends diagnostic messages to stderr.
 
-A separate agent shell may lack Mihai's interactive sudo authorization. Build and exercise rootless tests there, then have Mihai run the short commands above in his WSL terminal if needed. Read the resulting recordings directly from the shared checkout. Distinguish a successful compilation from an actual verifier load, tracepoint attachment and runtime measurement.
+The smoke test verifies that the kernel can load and attach the programs. Validate each new launch recording with `python3 -B docs/validate.py` followed by the directory printed by the runner.
 
 ## 4. Capture mechanics
 
-### The minimum eBPF mental model
+### How the observer measures syscall duration
 
 A tracepoint is a place in the kernel where our program can run when something happens. A BPF map stores state between callbacks. A ring buffer transports selected individual records to the collector in user space. The kernel verifier checks the program before loading. A successful Clang compilation alone cannot test that step.
 
@@ -143,7 +141,7 @@ kernel    syscall entry/exit -> shared start map + per-CPU totals
 observer  libbpf maps + ring + pidfd -> samples, events, final counters
 runner    split stream -> metadata.json, samples.jsonl, events.jsonl
                        -> results/<workload>-<ipc>-<role>.json
-teammate  recording reader -> live view, replay, diagnosis, comparison
+analysis  recording reader -> live view, replay, diagnosis, comparison
 ```
 
 ### The shared memory race in numbers
@@ -247,7 +245,7 @@ The seven-field shape is fixed by `GRADING_FIELDS`. Example from the real consum
 | `metadata.json` | Identity, host, kernel, revision, input, launch delay, PID, mode, start/end evidence, status, duration, optional event threshold and counters |
 | `samples.jsonl` | Grading counters plus `schema_version`, `run_id`, `start_ns`, `elapsed_ns` and available interval details |
 | `events.jsonl` | Present with threshold enabled. May be empty. Each event includes unique ID, PID, TID, syscall, relative start, duration and signed return. |
-| `analysis.json`, `ai-analysis.json` | Optional output from B. The reader must be able to recompute from raw data. |
+| `analysis.json`, `ai-analysis.json` | Optional analysis output. The reader must be able to recompute from raw data. |
 | `comparison.json` | Separate comparison object referring to runs on each side |
 
 ### Invariants worth testing after every change
@@ -260,7 +258,7 @@ The seven-field shape is fixed by `GRADING_FIELDS`. Example from the real consum
 - After drain, `saved events + dropped_events = eligible_events`. With threshold 0, `eligible_events = sum(syscall_count)`. A complete launch may still have lost detail. Keep the distinction visible to the reader.
 - Order replay by `(start_ns, id)`. Preserve original file indices for JSON Pointer evidence. A caller on one CPU can finish before a call that started earlier on another CPU.
 
-### Scheduler objects already agreed with B
+### Scheduler objects in the v1 contract
 
 The following example is from the **synthetic** blocked fixture. The sample fragment shows the first interval. The event spans the boundary and is charged to the second interval.
 
@@ -379,7 +377,7 @@ One option is to snapshot completed spans plus the open span of every tracked th
 2. Implement target identity tracking and switch/wakeup state in the kernel side. Include state cleanup and error handling. Check a verifier load early.
 3. Add event-level phases and switch-outs. Keep existing threshold and loss accounting intact. Verify a real sleep or producer accept before expanding scope.
 4. Add interval snapshots and CPU utilization. Count migrations only where the hook and identity mapping are verified.
-5. Integrate with B using a real recording. Check old basic recordings, both synthetic fixtures and new recordings. Document supported modes and residual uncertainty.
+5. Test replay with the basic recording, both synthetic fixtures and a new scheduler recording. Document supported modes and residual uncertainty.
 
 ## 8. Test plan
 
@@ -413,14 +411,14 @@ Use [blocked](fixtures/blocked/) and [runnable](fixtures/runnable/) as expected-
 5. For runnable delay, run a bounded CPU contender and a test target on the same permitted logical CPU. Compare with the same target without the contender. A pure user-space compute loop may show interval runnable delay without producing a slow syscall. A target that repeatedly wakes from short sleeps can expose ready time inside a syscall. Keep the collector away from the test CPU if practical. Stop only the processes owned by the test.
 6. Run `./run.sh io-intensive net consumer` and inspect slow `fsync` events. Confirm the application processed the expected input. A blocked syscall establishes off-CPU time, with the exact underlying resource still uncertain.
 7. Test `--basic` and full mode independently. Compare the graded keys, status, loss accounting and partial final interval. Use separate recording IDs because repeated launches replace the corresponding grading file.
-8. Repeat on the VM. Record compiler, kernel, CPU allocation, workload role, mode, threshold, run ID and any warnings. Share a small validated real capture with B.
+8. Repeat on the VM. Record compiler, kernel, CPU allocation, workload role, mode, threshold, run ID and any warnings. Save a small validated capture for replay testing.
 
 ### Inspect a recording without the dashboard
 
-Set `recording` to the path printed by the runner. This example works on the current WSL consumer. Use the same command with a scheduler recording later.
+The example uses a synthetic fixture available in every checkout. To inspect a real capture, replace `docs/fixtures/blocked` with the directory printed by the runner.
 
 ```bash
-recording=results/recordings/market-data-shm-consumer-ef039d94b645
+recording=docs/fixtures/blocked
 python3 -B docs/validate.py "$recording"
 python3 - "$recording" <<'PY'
 import json
@@ -456,7 +454,7 @@ Before starting a campaign, verify the VM checkout, build there and run a short 
 
 ### Serial baseline recipe
 
-The commands below are a proposed VM procedure. They were not launched as part of this handoff. The default runs use full mode throughout. Append `--basic` consistently if collecting a separate minimal baseline. Save the list of printed recording IDs together with the configuration. The loop stops at the first failure. Resume with just the missing combinations after diagnosing the cause.
+The proposed VM procedure below uses full mode throughout. Append `--basic` consistently if collecting a separate minimal baseline. Save the list of printed recording IDs together with the configuration. The loop stops at the first failure. Resume with just the missing combinations after diagnosing the cause.
 
 ```bash
 (
@@ -513,7 +511,7 @@ For each selected run confirm the correct role, environment, input, launch bound
 
 ## 10. Report and experiments
 
-The report belongs at repository root in `REPORT.md`. Keep it short and grounded in measurements. The handoff can be much longer than the submission. Use the [brief's analysis questions](../README.md#2-analysis) as headings.
+The [brief](../README.md#2-analysis) calls for a short `REPORT.md` at the repository root answering three questions with measured results.
 
 ### Question 1. Which IPC issues the most syscalls and why?
 
@@ -561,9 +559,9 @@ There is no observer-off mode in the current runner. `--basic` still attaches eB
 
 Save a real call ID, syscall, duration, phase totals, budget, loss counters, relevant interval and capture settings. Show the largest measured phase and one testable follow-up. For every submitted bonus include the implementation, measurement method, concrete output, interpretation and limitations. A synthetic fixture can illustrate the interface if explicitly labeled. Present VM evidence for experimental claims.
 
-## 11. Demo and team handoff
+## 11. Replay and demo
 
-The product idea is a fast terminal profiler for routine investigations with a richer optional web explorer using the same recording reader and analysis. The differentiator is the path from a latency spike to a measured explanation and a repeatable comparison.
+Use a validated recording to check how scheduler measurements appear in replay. The [UI guide](README.md) describes the planned controls and the [recording contract](recording-schema.md) defines the analysis rules.
 
 1. Open a recording offline and show duration, role, threshold and lost events. Pause the view, seek through samples and jump to a slow call. Pausing the UI should leave capture running.
 2. Inspect duration, return value, thread, running time, blocked time and runnable delay. Use proportions when only totals exist. Drawing the order of individual transitions requires actual transition records.
@@ -571,9 +569,9 @@ The product idea is a fast terminal profiler for routine investigations with a r
 4. Compare a second recording. A one-off A/B result is exploratory. The agreed regression rule calls for at least three independent runs per side with matching settings and positive baseline. Use medians and declare inconclusive when controls, coverage or data quality are insufficient.
 5. Explain the evidence, alternatives and next experiment. Local deterministic diagnosis comes first. The optional AI layer may summarize selected redacted evidence on explicit request. Preserve offline operation and keep AI output separate from measurements and verdicts.
 
-B's fixtures each contain five matched calls, a final 50 ms interval and one 12 ms `fsync`. At a 100 µs budget, one violation contributes 11.9 ms excess. At a 12 ms budget there are no violations. The two calls have the same maximum and very different dominant phases. Five calls give little information about the tail. The comparison verdict should remain inconclusive.
+The synthetic fixtures each contain five matched calls, a final 50 ms interval and one 12 ms `fsync`. At a 100 µs budget, one violation contributes 11.9 ms excess. At a 12 ms budget there are no violations. The two calls have the same maximum and very different dominant phases. Five calls give little information about the tail. The comparison verdict should remain inconclusive.
 
-The commands `pulse live`, `pulse replay`, `pulse compare`, `pulse check` and `pulse web` were planned in the contract. Check the teammate's current implementation before advertising them. Share a validated real recording early. Tell B which optional objects are present and what the fields mean. The [six-hour plan](architecture.md) and [UI handoff](README.md) include controls and scope.
+The contract lists `pulse live`, `pulse replay`, `pulse compare`, `pulse check` and `pulse web` as planned commands. Verify which commands the current checkout implements before using them in the demo.
 
 ## 12. Troubleshooting
 
@@ -589,18 +587,17 @@ The commands `pulse live`, `pulse replay`, `pulse compare`, `pulse check` and `p
 | Bins or syscall rows are missing | Look at metadata notes and interval boundary consistency. Preserve mandatory counts. Treat missing data as unavailable. |
 | Producer or consumer hangs | Check for overlapping runs, stale shared objects or sockets, wrong working directory and workload progress. Check ownership before touching anything. Do not launch an extra client against the single-accept server. |
 | VM result differs from WSL | Compare host, kernel, binary revision, input, mode, threshold, launcher delay and load. Run the VM comparison independently. Exact syscall counts are host-dependent. |
-| Teammate pushed while working | Inspect the local changes and branch history. Coordinate the shared contract. Mihai handles Git operations. |
 
 ## 13. Final checklist
 
-### Before handing the scheduler to the teammate
+### Scheduler acceptance checks
 
 - [ ] Direct PID attach, synchronized launch, basic mode and full mode still work.
 - [ ] Rootless transition tests and the recorder suite pass. Bazel builds the native and BPF sides.
 - [ ] The actual host loads and attaches the hooks. A blocked case and a CPU contention case are exercised.
 - [ ] Real events reconcile with the duration. Unknown or absent phases are handled honestly.
 - [ ] Interval metrics cover open spans or are explicitly unavailable. Multiple threads and migrations have documented support limits.
-- [ ] A real replay directory validates. B can inspect an event without elevated privileges.
+- [ ] A real recording directory validates and its events can be inspected without elevated privileges.
 
 ### Before submission
 
@@ -608,8 +605,4 @@ The commands `pulse live`, `pulse replay`, `pulse compare`, `pulse check` and `p
 - [ ] Evidence for reported bonuses is saved with the right run IDs. Generated logs and unrelated development files were reviewed separately.
 - [ ] `REPORT.md` answers the three questions using measured data. It explains the launch delay, unequal workloads, observation limits and method for each bonus.
 - [ ] A short offline demo has been rehearsed. The presenters can distinguish a slow syscall from a slow update and explain one limitation.
-- [ ] Mihai has reviewed what to commit and push. No passwords, keys, unrelated files or synthetic measurements enter the submission.
-
-### If the next session must hand off again
-
-Append the new HEAD, changed files, exact tests that passed, host used, recording paths, what remains unverified, the most recent error if any and the next smallest useful action. Preserve real evidence separately from proposed designs. Keep the opening restart prompt current.
+- [ ] The submitted results contain only measurements from the selected VM runs. Synthetic fixtures remain separate.

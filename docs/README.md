@@ -1,12 +1,12 @@
 # PULSE | Analysis and UI handoff
 
-**First goal for Member B** — Open two recordings, jump to the same 12 ms syscall in each, and show why the delays differ. In one run the thread was blocked. In the other it was ready but waiting for a CPU. Start with the fixtures below. You can work without root, Bazel, the course VM or a running collector.
+**First replay test** — Open two recordings, jump to the same 12 ms syscall in each, and show why the delays differ. In one run the thread was blocked. In the other it was ready but waiting for a CPU. Start with the fixtures below. You can work without root, Bazel, the course VM or a running collector.
 
-Mihai (A) owns the C/eBPF observer, launch synchronization, experiments and VM captures. You (B) own the Python analysis core, command line, terminal UI and optional web and AI layers. Both own the report and contract. Coordinate wire changes before editing the [schema](pulse-v1.schema.json) or [recording rules](recording-schema.md). Leave the supplied workloads unchanged.
+For the C/eBPF observer, scheduler work, experiments and VM captures, see the [collector handoff](AGENT_HANDOFF.md). This guide covers the Python analysis core and interfaces. Both components use the same [schema](pulse-v1.schema.json) and [recording rules](recording-schema.md). Leave the supplied workloads unchanged.
 
 ## First 15 minutes
 
-From the repo root, use a separate branch and run the fixture checks. If Python already has jsonschema and jsonpointer, the last command is enough.
+Run the fixture checks from the repository root. If Python already has jsonschema and jsonpointer, the last command is enough.
 
 ```bash
 python3 -m venv .venv
@@ -17,7 +17,7 @@ python3 docs/validate.py
 
 Expect two successful recordings with five calls and one detailed event each, followed by a successful comparison check. These files are synthetic development inputs. Keep them out of the [graded results](../README.md#evaluation).
 
-- Read [the schedule and ownership](architecture.md) and [the v1 contract](recording-schema.md). The collector can already emit detailed syscall events. Scheduler phases and the `pulse` commands are still planned.
+- Read [the architecture](architecture.md) and [the v1 contract](recording-schema.md). The collector can already emit detailed syscall events. Scheduler phases and the `pulse` commands are still planned.
 - Start the reader in `pulse/core/`. Load [blocked](fixtures/blocked/) and [runnable](fixtures/runnable/) from arbitrary directory paths. Use metadata for identity. Fixture directory names differ from their run IDs.
 - Compute results from the raw streams. The two `analysis.json` files and [comparison.json](fixtures/comparison.json) are examples of expected output. Replay must work if those files are absent.
 
@@ -47,4 +47,4 @@ Both calls ran for 0.5 ms. The blocked fixture spent 11 ms blocked and 0.5 ms ru
 
 Use [the recording commands](recording-schema.md#capturing-data-for-replay) to capture on WSL or the VM. The first basic capture has no event stream, scheduler data or fine bins. Full captures add syscall details and events, with scheduling still to come. Keep the overview usable and show unavailable detail explicitly. The seven-field `results/*.json` files support aggregate plots only.
 
-Check a real short run together before building extra views. For [REPORT.md requirements](../README.md#2-analysis), B supplies tables, interpreted findings and demo steps. A supplies capture methods, overhead and limitations. Document each implemented bonus with its method, measured example and interpretation.
+Check a real short run before building extra views. The [report](../README.md#2-analysis) should include capture methods, measured results, interpretation and limitations. Document each implemented bonus with its method, measured example and interpretation.
