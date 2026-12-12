@@ -1,0 +1,58 @@
+{
+  "calls_per_run": 3000000,
+  "rounds": 5,
+  "threshold_ns": 100000,
+  "environment": "petrut-laptop",
+  "kernel": "7.0.0-44-generic",
+  "revision": "b91e3cc9ac9e224458184da03f8611c47dc24ca4",
+  "configs": {
+    "none": {
+      "median_ns_per_call": 475.1,
+      "added_ns_per_call": 0.0,
+      "slowdown": 1.0,
+      "runs_ns_per_call": [
+        475.3,
+        475.5,
+        474.5,
+        475.1,
+        472.9
+      ]
+    },
+    "basic": {
+      "median_ns_per_call": 867.1,
+      "added_ns_per_call": 392.0,
+      "slowdown": 1.825,
+      "runs_ns_per_call": [
+        871.3,
+        865.4,
+        864.6,
+        867.1,
+        869.7
+      ]
+    },
+    "full": {
+      "median_ns_per_call": 905.4,
+      "added_ns_per_call": 430.3,
+      "slowdown": 1.906,
+      "runs_ns_per_call": [
+        906.9,
+        905.2,
+        901.4,
+        905.4,
+        907.8
+      ]
+    },
+    "full-other": {
+      "median_ns_per_call": 680.3,
+      "added_ns_per_call": 205.2,
+      "slowdown": 1.432,
+      "runs_ns_per_call": [
+        680.3,
+        676.6,
+        679.6,
+        685.4,
+        683.6
+      ]
+    }
+  }
+}
