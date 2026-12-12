@@ -39,15 +39,8 @@ static __always_inline struct syscall_stats *this_cpu_stats(void)
 static __always_inline __u32 duration_bucket(__u64 ns)
 {
 	/* TODO 1: Map ns to a bucket: <10us, <100us, <1ms, <10ms, >=10ms. */
-	if (ns < 10 * NSEC_PER_USEC)
-		return 0;
-	if (ns < 100 * NSEC_PER_USEC)
-		return 1;
-	if (ns < NSEC_PER_MSEC)
-		return 2;
-	if (ns < 10 * NSEC_PER_MSEC)
-		return 3;
-	return 4;
+	(void)ns;
+	return 0;
 }
 
 SEC("tracepoint/raw_syscalls/sys_enter")
@@ -71,35 +64,6 @@ int on_sys_exit(struct trace_event_raw_sys_exit *ctx)
 	 *  - increment the matching duration_hist bucket
 	 *  - increment errors if ctx->ret < 0
 	 */
-	__u64 pid_tgid = bpf_get_current_pid_tgid();
-	__u64 now = bpf_ktime_get_ns();
-	struct syscall_stats *s;
-	__u64 *start;
-	__u32 b;
-
-	if (!is_target(pid_tgid))
-		return 0;
-
-	/* Per-CPU value: no other CPU touches it, so plain ++ is safe. */
-	s = this_cpu_stats();
-	if (!s)
-		return 0;
-
-	start = bpf_map_lookup_elem(&syscall_start, &pid_tgid);
-	if (!start) {
-		/* Entered before we attached, or the entry was never stored. */
-		s->unmatched_exits++;
-		return 0;
-	}
-
-	b = duration_bucket(now - *start);
-	bpf_map_delete_elem(&syscall_start, &pid_tgid);
-
-	/* Explicit bound check keeps the verifier happy. */
-	if (b < SYSCALL_HIST_BUCKETS)
-		s->duration_hist[b]++;
-	if (ctx->ret < 0)
-		s->errors++;
 	return 0;
 }
 
@@ -107,13 +71,5 @@ SEC("tracepoint/sched/sched_process_exit")
 int on_thread_exit(void *ctx)
 {
 	/* TODO 4: Remove the exiting target thread's entry from syscall_start. */
-	/*
-	 * Runs in the context of the dying thread. exit()/exit_group() never
-	 * return, so their entry would otherwise stay in the map forever.
-	 */
-	__u64 pid_tgid = bpf_get_current_pid_tgid();
-
-	if (is_target(pid_tgid))
-		bpf_map_delete_elem(&syscall_start, &pid_tgid);
 	return 0;
 }
