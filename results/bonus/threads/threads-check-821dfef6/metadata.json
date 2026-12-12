@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "run_id": "threads-check-821dfef6",
+  "workload": "threads-probe",
+  "ipc": "none",
+  "role": "other",
+  "pid": 108501,
+  "revision": "1ae0dbbac4a067ff016e756e00ce6d31889c6ae1",
+  "environment": "petrut-laptop",
+  "kernel": "7.0.0-44-generic",
+  "mode": "full",
+  "capture": "launch",
+  "status": "complete",
+  "exec_seen": true,
+  "exit_seen": true,
+  "threshold_ns": 1000000,
+  "notes": [
+    "Partial optional breakdown in 2 sample(s)."
+  ],
+  "eligible_events": 90,
+  "dropped_events": 0,
+  "duration_ns": 45710763255
+}

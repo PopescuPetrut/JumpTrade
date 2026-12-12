@@ -18,8 +18,9 @@ threads  TODO 4. `calib threads 90` starts 18,000 short threads, one at a
          Expect 0 start failures and scheduler totals in every sample.
          Exactly one unmatched exit per thread is correct: a new thread
          returns from clone3 without having entered it (only the parent
-         did), so unmatched_exits must equal the clone3 count. getpid is
-         18,001: one per thread plus the main thread's startup message.
+         did), so unmatched_exits must be 18,000 and, in every sample with
+         the per-syscall breakdown, equal that sample's clone3 count. getpid
+         is one per thread, plus one for the main thread's startup message.
          Output goes to results/bonus/threads/.
 """
 
@@ -107,34 +108,44 @@ def check_threads(sudo):
     dest = BONUS / "threads" / recording.name
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(recording, dest)
+    return evaluate_threads(dest)
+
+
+def evaluate_threads(dest):
     print(f"  recording: {dest.relative_to(ROOT)}")
     problems = validate(dest)
     samples, _ = load(dest)
     start_failures = sum(s["start_failures"] for s in samples)
     unmatched = sum(s["unmatched_exits"] for s in samples)
-    def calls(name):
-        return sum(r["count"] for s in samples for r in s.get("syscalls", [])
-                   if r["name"] == name)
-
-    getpid, clones = calls("getpid"), calls("clone3") + calls("clone")
     without_sched = sum("scheduler" not in s for s in samples)
-    print(f"  {len(samples)} samples, {sum(s['syscall_count'] for s in samples)} calls,"
-          f" getpid {getpid} (threads {THREADS}, map size {MAP_ENTRIES})")
-    print(f"  start_failures {start_failures}, unmatched_exits {unmatched}"
-          f" (thread creations: {clones}),"
+    # The per-syscall breakdown is optional: user space omits it from a sample
+    # whose map reads disagree with the total. Compare only where it exists.
+    detailed = [s for s in samples if "syscalls" in s]
+
+    def calls(name):
+        return sum(r["count"] for s in detailed for r in s["syscalls"] if r["name"] == name)
+
+    clones = calls("clone3") + calls("clone")
+    unmatched_detailed = sum(s["unmatched_exits"] for s in detailed)
+    print(f"  {len(samples)} samples, {sum(s['syscall_count'] for s in samples)} calls;"
+          f" threads {THREADS}, map size {MAP_ENTRIES}")
+    print(f"  start_failures {start_failures}, unmatched_exits {unmatched},"
           f" samples without scheduler totals {without_sched}")
+    print(f"  {len(detailed)} samples with breakdown: clone3 {clones},"
+          f" unmatched exits {unmatched_detailed}, getpid {calls('getpid')}")
     if THREADS <= MAP_ENTRIES:
         problems.append("not enough threads to overflow an uncleaned map")
     if start_failures:
         problems.append(f"{start_failures} start failures: entries leaked")
-    if clones != THREADS:
-        problems.append(f"{clones} thread creations, expected {THREADS}")
-    if unmatched != clones:
-        problems.append(f"unmatched exits {unmatched} != clone returns in new threads {clones}")
-    if getpid != THREADS + 1:
-        problems.append(f"getpid {getpid} != {THREADS + 1}")
     if without_sched:
         problems.append(f"{without_sched} samples without scheduler totals")
+    if unmatched != THREADS:
+        problems.append(f"unmatched exits {unmatched}, expected one per thread ({THREADS})")
+    if unmatched_detailed != clones:
+        problems.append(f"unmatched exits {unmatched_detailed} != thread creations {clones}"
+                        " in the samples with breakdown")
+    if calls("getpid") != clones + (1 if detailed and detailed[0] is samples[0] else 0):
+        problems.append("getpid count differs from one per thread (+1 for main)")
     return problems
 
 

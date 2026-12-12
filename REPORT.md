@@ -17,7 +17,7 @@ We measured all 18 required configurations with `run.sh` and answered the three 
 - **Q3, a third of the calls are slow when there is I/O.** In io-intensive, **33.2%** of consumer calls land in `<10ms`. They are the 10,001 `fsync` calls, and the process is blocked for 18 s of 20 s. In cpu-intensive, 77–99.8% of calls are under 10 µs, and the TCP and shm consumers are on CPU 100% of their lifetime.
 - **The scheduler split is exact.** A 2.5 s sleep was measured as **2500.105 ms blocked**. On a contended CPU, short sleeps were **67.8% runnable**, which is waiting for the CPU rather than sleeping.
 - **Page faults match the kernel's own counters.** The observer counted **1,001 major** faults, and the process's own `getrusage()` reported 1,001.
-- **The observer's cost is measured.** It adds **392 ns** per syscall in basic mode and **430 ns** in full mode. For the busiest graded process, that is an estimated **0.8%** of its runtime; for the I/O consumers, under **0.1%**.
+- **The observer's cost is measured, and we reduced it.** It adds **398 ns** per syscall in basic mode and **439 ns** in full mode, about **0.8%** of the runtime of the busiest graded process and under **0.1%** for the I/O consumers. The measurement showed that unobserved processes paid +205 ns per syscall; a pre-filter we added cut that to **+136 ns (−34%)**.
 
 ## Grading map
 
@@ -48,8 +48,8 @@ We measured all 18 required configurations with `run.sh` and answered the three 
 |---|---|---|
 | 1. duration → bucket | `duration_bucket()`: `<10us`, `<100us`, `<1ms`, `<10ms`, `>=10ms` in ns | Calibrated: every bucket matches the expected count per second (table below) |
 | 2. entry timestamp | `bpf_ktime_get_ns()` stored in the `syscall_start` hash, keyed by TGID+TID (64 bit) | The key is per **thread** and the map is shared by all CPUs, so a thread that leaves on another CPU still finds its start. If the map is full, `start_failures` is incremented instead of silently losing the call |
-| 3. exit → duration, histogram, errors | Look up and delete the start, add to the bucket, count `ret < 0` as an error. An exit without an entry is an `unmatched_exit` | 1,000/1,000 calibration errors were reported. The single unmatched exit in calibration is in the first sample, consistent with a call that was already running when the observer attached |
-| 4. thread exit cleanup | `sched_process_exit` deletes the thread's pending start (and its scheduler and fault state) | A thread that dies inside a syscall cannot leave a stale entry that a reused TID would later match |
+| 3. exit → duration, histogram, errors | Look up and delete the start, add to the bucket, count `ret < 0` as an error. An exit without an entry is an `unmatched_exit` | 1,000/1,000 calibration errors were reported. The single unmatched exit in calibration is in the first sample, consistent with a call that was already running when the observer attached. Unmatched exits are exact. A new thread returns from `clone3` without having entered it, since only the parent did. In the thread test, 18,000 threads gave **18,000** unmatched exits, and in every sample that has the per-syscall breakdown the count equals that sample's `clone3` count (17,400 = 17,400) |
+| 4. thread exit cleanup | `sched_process_exit` deletes the thread's pending start (and its scheduler and fault state) | Every thread dies inside `exit()`, so without cleanup each one would leak an entry. **18,000 threads against a 16,384-entry map gave 0 start failures** (`results/bonus/threads/`). Cleanup also means a reused TID can never match a stale start |
 | 5. sample difference | The map holds cumulative counters. `main.c` keeps the previous total and prints `current − previous` | Deltas cannot double-count, and a slow read cannot lose events between two samples |
 | 6. per-CPU sum | One `bpf_map__lookup_elem` returns all CPUs' values, which are then summed | Per-CPU counters need no atomics on the hot path |
 
@@ -71,7 +71,8 @@ Each layer was checked against an independent reference, not only against itself
 | Check | Reference | Result |
 |---|---|---|
 | Histogram and errors (`calibration/`, `results/calib.json`) | A workload that makes a known number of calls per second: 10,000 `getpid`, 1,000 failing `openat`, sleeps of 50 µs, 300 µs and 3 ms, and one long sleep | Per second, expected vs measured: `<10us` 11,000 vs **10,998**, `<100us` 100 vs 102, `<1ms` 50 vs **50**, `<10ms` 20 vs **20**, `>=10ms` 1 vs **1**, errors 1,000 vs **1,000** |
-| Syscall sequence (`scripts/compare_strace.py`) | `strace` on the market-data shm consumer | All 39 comparable calls matched in order and errno. The script also rejected a missing call, a changed errno and a truncated trace |
+| Syscall sequence (`scripts/correctness_check.py strace`) | The same binary under `strace -qq` | **39 of 39** calls identical in order, name and errno, including the two expected failures (`access` of `/etc/ld.so.preload`: `ENOENT`; `ioctl` on stdout redirected to `/dev/null`: `ENOTTY`). The side-by-side list is in `results/bonus/strace/comparison.txt`. `compare_strace.py` also rejects a missing call, a changed errno and a truncated trace |
+| Thread cleanup, TODO 4 (`scripts/correctness_check.py threads`) | 18,000 threads that each end in `exit()`, a syscall that never returns, against maps of 16,384 entries | **0 start failures**. Without cleanup, the map would have been full after 16,384 threads. Scheduler totals were present in all 46 samples. See TODO 4 below for the 18,000 unmatched exits |
 | Scheduler phases (`scripts/sched_check.py`) | A probe with known behaviour | A 2.5 s sleep was 2500.105 ms blocked. Compute was 99.95% CPU. Contended 1 ms sleeps were 67.8% runnable |
 | Scheduler logic, rootless (`bazel test //observer:sched_test`) | 12 hand-computed transition cases, using the same header as the BPF program | PASSED |
 | Page faults (`scripts/fault_check.py`) | The kernel's `getrusage()` counters of the probe | 1,001 major vs **1,001**. Minor: 21,310 vs 21,378, where the 68 extra belong to the launcher shell before `exec` |
@@ -211,8 +212,8 @@ Status of every item in the official bonus list. "Done" means implemented, verif
 | Top N slowest syscalls | Partly: the slowest calls above the threshold, over a whole run or a chosen window (`pulse summary`, TUI, web), not a fixed per-interval list from the observer | B5 |
 | Command-line options: interval, output file, duration | Done | [B4](#b4-observer-command-line-options) |
 | Script that plots the results | Done: a web UI and a terminal UI over the recordings; the CLI and terminal UI also read the `results/*.json` grading files directly | B5 |
-| Comparison with an existing tool (`strace`) | Done, as a coverage check | [Why the numbers can be trusted](#why-the-numbers-can-be-trusted) |
-| Measure the overhead of the observer itself | Done: per syscall, on the target and on unobserved processes | [B6](#b6-overhead-of-the-observer) |
+| Comparison with an existing tool (`strace`) | Done: 39 of 39 calls identical in order and errno, evidence in `results/bonus/strace/` | [Why the numbers can be trusted](#why-the-numbers-can-be-trusted) |
+| Measure the overhead of the observer itself | Done: per syscall, on the target, on unobserved processes and per ring-buffer event; it led to a 34% reduction for unobserved processes | [B6](#b6-overhead-of-the-observer-and-a-measured-improvement) |
 | RSS, per-file I/O, block I/O latency, thread lifecycle events, stack traces, several processes, log levels, application-level metrics | Not attempted | n/a |
 
 ## Bonus features
@@ -254,7 +255,7 @@ In one second, 527 `fsync` calls took 0.95 s of syscall time and the process was
 
 **What it does.** Each sample has `syscalls` (count, errors, total and max time per name) and `duration_bins` (power-of-two bins). Every call ≥ `--threshold-ns` is sent through the ring buffer as a `slow_syscall` event with tid, return value and phases.
 - `eligible_events` and `dropped_events` disclose any loss; there was none in all 20 runs.
-- Checked against `strace` and against a calibration workload with known syscalls (`calibration/`): 10,998 of 11,000 expected calls landed in the right bucket, and 1,000 of 1,000 errors were reported.
+- Checked against `strace` (39 of 39 calls identical) and against a calibration workload with known syscalls (`calibration/`): 10,998 of 11,000 expected calls landed in the right bucket, and 1,000 of 1,000 errors were reported.
 
 **Example:**
 ```json
@@ -335,42 +336,62 @@ The tools read the same recordings, live or after the run. There are 99 tests (`
 
   Every number comes from the same `pulse.core` code as the CLI, so the views cannot disagree. It uses only the Python standard library and plain SVG, without a CDN.
 
-### B6. Overhead of the observer
+### B6. Overhead of the observer, and a measured improvement
 
-**What it measures.** How much slower a process gets because it is being observed. It also measures how much slower **other** processes get, because the syscall tracepoints are global.
+**What it measures.** How much slower a process gets because it is being observed. It also measures how much slower **other** processes get, because the syscall tracepoints are global, and what a ring-buffer event costs.
 
-**How.** `python3 scripts/overhead_check.py` (kernel 7.0.0-44, data in `results/bonus/overhead.json`):
+**How.** `python3 scripts/overhead_check.py` (kernel 7.0.0-44):
 - **Workload.** A probe makes 3,000,000 empty syscalls (`getpid`) and times them with the vDSO clock, which is not a syscall. An empty syscall is the worst case: everything the observer adds is visible.
-- **Rounds.** Four configurations run **interleaved** (none, basic, full, full-other, then again), 5 rounds each, so drift in machine state affects all of them alike.
+- **Rounds.** All configurations run **interleaved** (none, basic, full, …, then again), 5 rounds each, so drift in machine state affects all of them alike.
 - **Output.** Observer output goes to `/dev/null` through `--output`, so terminal speed is not measured.
+
+Results for the current observer (`results/bonus/overhead.json`, revision `1d23145`):
 
 | configuration | median ns/call | 5 runs (min..max) | added per syscall | slowdown of an empty syscall |
 |---|---:|---|---:|---:|
-| no observer | 475.1 | 472.9..475.5 | n/a | 1.00× |
-| observer, basic mode (TODO 1–6), on the probe | 867.1 | 864.6..871.3 | **+392 ns** | 1.83× |
-| observer, full mode (threshold 100 µs, as in the campaign), on the probe | 905.4 | 901.4..907.8 | **+430 ns** | 1.91× |
-| observer, full mode, on **another** idle process | 680.3 | 676.6..685.4 | **+205 ns** | 1.43× |
+| no observer | 475.8 | 471.0..480.9 | n/a | 1.00× |
+| observer, basic mode (TODO 1–6), on the probe | 873.9 | 872.7..891.0 | **+398 ns** | 1.84× |
+| observer, full mode (threshold 100 µs, as in the campaign), on the probe | 914.4 | 908.0..923.8 | **+439 ns** | 1.92× |
+| observer, full mode, threshold 0: **every call is also a ring-buffer event** | 1134.7 | 1130.5..1139.3 | **+659 ns** | 2.38× |
+| observer, full mode, on **another** idle process | 611.7 | 610.0..614.7 | **+136 ns** | 1.29× |
 
-The runs of one configuration differ by less than 1.5%, while the configurations differ by 40–90%, so the differences are not noise.
+The runs of one configuration differ by about 2%, while the configurations differ by 29–138%, so the differences are not noise.
 
 **What it shows.**
-- **Most of the cost is paid for every syscall, not only the target's.** `raw_syscalls/sys_enter` and `sys_exit` fire for every process on the machine. Each time, our program runs and rejects other processes after the PID-namespace lookup. An unobserved process paid **+205 ns** per syscall. Its loop neither sleeps nor faults, so the scheduler and fault hooks hardly ran for it, and the cost comes mainly from the syscall tracepoints.
-- **The target pays about 190 ns more** (392 − 205): the hash insert and delete of the entry timestamp and the per-CPU histogram update. This is an estimate by subtraction across modes.
-- **Full mode adds only 38 ns per call** over basic: the per-syscall statistics and the duration bins.
+- **Every process pays something.** `raw_syscalls/sys_enter` and `sys_exit` fire for every process on the machine, and our program has to run each time to reject the ones it does not observe.
+- **The target pays about 260 ns more** than an unobserved process (398 − 136): the hash insert and delete of the entry timestamp and the per-CPU histogram update. This is an estimate by subtraction across modes.
+- **Full mode adds 41 ns per call** over basic: the per-syscall statistics and the duration bins.
+- **A slow-call event costs ~220 ns** (full-every − full). In the campaign, events are emitted only for calls ≥ 100 µs, which take far longer than 220 ns themselves.
 
-**Estimated effect on the graded workloads.** Added time = syscalls per second × 430 ns (full mode). This rests on two assumptions:
-- every syscall pays what an empty one pays, and the extra cost of emitting slow-call events is not included;
+**The improvement we made from this measurement.** The first measurement (`results/bonus/overhead-before-prefilter.json`, revision `b91e3cc`) showed that an **unobserved** process paid **+205 ns** per syscall. The cause was that every syscall of every process went through `bpf_get_ns_current_pid_tgid`, the PID-namespace lookup, before being rejected.
+
+We added a pre-filter (`other_process()` in `observer.bpf.c`). Once the target's kernel TGID is known (at `exec`, or from its first syscall in attach mode), any other process is rejected with one cheap `bpf_get_current_pid_tgid()` comparison. The page-fault hooks use the same filter.
+
+| cost per syscall | before (`b91e3cc`) | after (`1d23145`) |
+|---|---:|---:|
+| unobserved process | +205 ns | **+136 ns (−34%)** |
+| observed process, basic | +392 ns | +398 ns (unchanged within noise, as expected) |
+| observed process, full | +430 ns | +439 ns (unchanged within noise) |
+
+The remaining 136 ns is the cost of having the tracepoints enabled and entering a BPF program at all, which a tracepoint-based observer cannot avoid.
+
+After the change, `sched_check` and `fault_check` were run again and passed with the same numbers as before: 2500.253 ms blocked, 73.7% runnable, and 1,001 major faults against `getrusage`'s 1,001. `correctness_check` was first run on this version too.
+
+**Estimated effect on the graded workloads.** Added time = syscalls per second × 439 ns (full mode). This rests on two assumptions:
+- every syscall pays what an empty one pays;
 - the per-call cost measured on the laptop also holds on `racheta`, where the io-intensive runs were recorded.
+
+The graded runs used the observer from before the pre-filter. The pre-filter does not change the cost on the target, so the estimate applies to them.
 
 | process | peak syscall rate | added time | share of runtime |
 |---|---:|---:|---:|
-| io-intensive net producer (busiest graded process: 10,135 calls in 0.56 s) | 18,171 /s | 7.8 ms per s | **≈ 0.8%** |
-| io-intensive consumers (net, unix, shm) | ≤ 1,617 /s | ≤ 0.70 ms per s | **< 0.1%** |
-| cpu-intensive and market-data | few calls in total | < 0.1 ms per run, except cpu net (10,042 calls ≈ 4.3 ms of 11.7 s) | **< 0.05%** |
+| io-intensive net producer (busiest graded process: 10,135 calls in 0.56 s) | 18,171 /s | 8.0 ms per s | **≈ 0.8%** |
+| io-intensive consumers (net, unix, shm) | ≤ 1,617 /s | ≤ 0.71 ms per s | **< 0.1%** |
+| cpu-intensive and market-data | few calls in total | < 0.1 ms per run, except cpu net (10,042 calls ≈ 4.4 ms of 11.7 s) | **< 0.05%** |
 
-**Conclusion.** For these workloads the observer changes the measured behaviour by under 1%. It would matter for a program that makes hundreds of thousands of syscalls per second, and on a busy machine, since every process pays ~205 ns per syscall while the observer runs.
+Slow-call events add little on top. The io net consumer emitted 10,118 events × ~220 ns ≈ 2.2 ms over 19.8 s.
 
-**Possible improvement (not implemented).** Once the target's kernel TGID is known at `exec`, a cheap comparison with `bpf_get_current_pid_tgid()` could reject other processes before the namespace lookup. We have not measured how much of the 205 ns this would save.
+**Conclusion.** For these workloads the observer changes the measured behaviour by under 1%. It would matter for a program that makes hundreds of thousands of syscalls per second. On a busy machine every other process also pays ~136 ns per syscall while the observer runs, which is why the system-wide hooks load only in full mode.
 
 ### E1. Experiment: TCP batching (`net` vs `net-iovec`, io-intensive)
 
@@ -420,7 +441,7 @@ The slowest `accept` of the market-data TCP producer is event #1 in `market-data
 - **Tests.**
   - 99 Python tests (`uv run pytest`), covering parsing, statistics, diagnosis, CLI, TUI and web;
   - `sched_test`, with 12 cases;
-  - live checks: `sched_check.py`, `fault_check.py`, `calibration/check.py`, `compare_strace.py`.
+  - live checks: `sched_check.py`, `fault_check.py`, `correctness_check.py` (strace, thread cleanup), `overhead_check.py` and `calibration/check.py`. `scripts/live_checks.sh` runs them all and keeps the log.
 - **Assignment restrictions respected.**
   - The observer is C + eBPF + libbpf.
   - No metric is read from `/proc`.
@@ -444,7 +465,9 @@ python3 -B scripts/report_tables.py            # -> results/report-tables.md
 python3 calibration/check.py results/calib.json
 python3 scripts/sched_check.py
 python3 scripts/fault_check.py
+python3 scripts/correctness_check.py        # strace comparison, thread cleanup (TODO 4)
 python3 scripts/overhead_check.py           # -> results/bonus/overhead.json
+./scripts/live_checks.sh                    # all of the above, log in results/bonus/
 
 # analysis tools
 uv sync && uv run pytest
@@ -459,5 +482,6 @@ uv run pulse web                               # http://127.0.0.1:8000/
 - **Single runs.** Every configuration was measured once. Counts are deterministic, but times vary.
 - **Separate executions.** Producer and consumer were measured in separate executions, so their timelines must not be compared point by point.
 - **Phases are totals only.** They show how much time went to each state, not the order of the transitions.
-- **Overhead outside the syscall path is not measured.** B6 measures the cost per syscall. The cost of the ring buffer for slow-call events, and of the scheduler hooks on a process that switches often, is not isolated.
+- **Scheduler hook cost is not isolated.** B6 measures the cost per syscall and per event. The cost of the scheduler hooks on a process that switches very often is part of the full-mode numbers, but is not measured on its own.
+- **The per-syscall breakdown is best-effort under heavy load.** In 2 of the 46 samples of the thread test, and in a few samples of two I/O runs, it was withheld because the map reads disagreed with the mandatory totals. The totals themselves are always complete.
 - **Page faults are not in the graded runs.** The feature was added after the campaign, so it is demonstrated on a dedicated probe (B3), not on the 18 workloads.
