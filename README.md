@@ -3,11 +3,12 @@
 ## How to run (start here)
 
 ```console
-./run_all            # ~2 min: check tools, build, unit test, run the observer, verdict table
+./run_all            # ~2 min: check tools, build, unit test, run the observer, verdict table, interfaces
 ./run_all --full     # same, for all 18 configurations + net-iovec (several minutes)
+./run_all --no-ui    # stop after the verdict table
 ```
 
-`./run_all` asks for sudo once, to load the eBPF programs. If a tool is missing, it prints the install command and stops. Your runs go to `run_all-results/`; the submitted `results/` is never touched. It ends with a table of your results next to ours, with a verdict per run.
+`./run_all` asks for sudo once, to load the eBPF programs. If a tool is missing, it prints the install command and stops. Your runs go to `run_all-results/`; the submitted `results/` is never touched. This terminal shows a table of your results next to ours, with a verdict per run. Then it opens the PULSE interfaces on your runs: the web interface in the browser, and the terminal UI in a new terminal window (a tmux pane inside tmux). Ctrl-C stops them. The interfaces need [uv](https://docs.astral.sh/uv/); without it, or without a display, `run_all` prints the commands instead.
 
 Other ways to run:
 

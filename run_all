@@ -6,6 +6,9 @@
 #                      (market-data), each checked against what it must do
 #   ./run_all --full   all 18 runs + net-iovec (several minutes: io-intensive
 #                      is ~20 s per run on an SSD, cpu-intensive shm ~100 s)
+#   --no-ui            stop after the verdict table; by default it then opens
+#                      the web interface in the browser and the terminal UI in
+#                      a terminal next to this one (Ctrl-C here stops them)
 #
 # Your runs go to run_all-results/. The submitted results in results/ are
 # never touched. Needs sudo once, for loading the eBPF programs.
@@ -13,12 +16,22 @@ set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
 full=0
-[ "${1:-}" = "--full" ] && full=1
+ui=1
+for arg in "$@"; do
+	case $arg in
+		--full) full=1 ;;
+		--no-ui) ui=0 ;;
+		-h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+		*) echo "unknown option $arg (use --full, --no-ui)"; exit 2 ;;
+	esac
+done
+steps=5
+[ $ui = 1 ] && steps=6
 start=$SECONDS
 bold() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31mFAILED: %s\033[0m\n' "$*"; exit 1; }
 
-bold "1/5 machine check"
+bold "1/$steps machine check"
 missing=0
 for tool in bazel clang bpftool python3; do
 	if command -v "$tool" >/dev/null || [ -x "/usr/sbin/$tool" ]; then
@@ -50,13 +63,13 @@ if [ -e /dev/shm/shm-object-name ] && ! pgrep -f 'md-shm-|io-shm-|cpuint-shm-' >
 	rm -f /dev/shm/shm-object-name
 fi
 
-bold "2/5 build"
+bold "2/$steps build"
 bazel build //... 2>&1 | tail -1 || fail "bazel build"
 
-bold "3/5 unit test (eBPF phase accounting, no root)"
+bold "3/$steps unit test (eBPF phase accounting, no root)"
 bazel test //observer:sched_test 2>&1 | grep -E "PASSED|FAILED|ERROR" || fail "unit test"
 
-bold "4/5 observer runs (sudo is needed to load eBPF)"
+bold "4/$steps observer runs (sudo is needed to load eBPF)"
 sudo -v || fail "sudo"
 out=run_all-results
 rm -rf "$out"
@@ -83,7 +96,7 @@ for workload in "${workloads[@]}"; do
 	done
 done
 
-bold "5/5 your results vs ours"
+bold "5/$steps your results vs ours"
 python3 -B scripts/run_all_summary.py "$out" results "${labels[@]}"
 status=$?
 
@@ -97,4 +110,10 @@ Where to look in REPORT.md:
   Q1 / Q2 / Q3             the three questions, answered with measurements
   Bonus coverage           the official bonus list, item by item
 EOF2
+if [ $ui = 1 ]; then
+	bold "6/6 interfaces"
+	trap ':' INT    # Ctrl-C stops the interfaces, then this script still exits normally
+	scripts/run_all_ui.sh "$out"
+	trap - INT
+fi
 exit $status

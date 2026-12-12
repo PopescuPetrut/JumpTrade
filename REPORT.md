@@ -4,7 +4,7 @@
 > ```console
 > ./run_all
 > ```
-> It checks the machine and prints the install command for anything missing. It builds, runs the unit test, and runs the observer on all 3 IPC mechanisms × producer/consumer. Then it prints your results next to ours, with a verdict per run. It asks for sudo once, to load eBPF, and never touches the submitted `results/`. Use `./run_all --full` for all 18 runs, which takes several minutes.
+> It checks the machine and prints the install command for anything missing. It builds, runs the unit test, and runs the observer on all 3 IPC mechanisms × producer/consumer. Then it prints your results next to ours, with a verdict per run. Finally it opens the PULSE web interface in the browser and the terminal UI in a terminal next to it, both on your fresh runs; Ctrl-C stops them. It asks for sudo once, to load eBPF, and never touches the submitted `results/`. Use `./run_all --full` for all 18 runs, which takes several minutes, and `--no-ui` to stop after the table.
 
 We built a C/eBPF/libbpf observer that attaches to one process and reports, every second, what that process asks of the kernel. It counts system calls, their duration histogram and errors (the required part, TODO 1–6). On request it also reports, per interval:
 - a breakdown by syscall;
@@ -513,7 +513,7 @@ Each run prints the recording directory (`results/recordings/<run>/`) and the gr
 
 **4. Everything at once:**
 ```console
-./run_all                               # evaluator path: check, build, test, 6 runs, verdict table (~2 min)
+./run_all                               # evaluator path: check, build, test, 6 runs, verdict table, interfaces (~2 min)
 ./run_all --full                        # the same for all 18 runs + net-iovec
 ./build_and_run.sh                      # build, unit test, all 18 runs + net-iovec, then campaign_check
 ./build_and_run.sh market-data          # one workload only
