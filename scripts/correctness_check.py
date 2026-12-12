@@ -38,7 +38,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.compare_strace import recorded_calls, traced_calls  # noqa: E402
-from scripts.run_workload import DELAY, capture  # noqa: E402
+from scripts.run_workload import (  # noqa: E402
+    DELAY,
+    capture,
+    source_revision,  # noqa: E402
+)
 from scripts.sched_check import ROOT, load, record  # noqa: E402
 
 OBSERVER = ROOT / "bazel-bin/observer/observer"
@@ -66,8 +70,7 @@ def check_strace(sudo):
     recording.mkdir()
     metadata = dict(
         schema_version=1, run_id=run_id, workload="market-data", ipc="shm", role="consumer",
-        revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT,
-                                         text=True).strip(),
+        revision=source_revision(),
         environment=platform.node(), kernel=platform.release(), mode="full",
         capture="launch", status="recording", exec_seen=False, exit_seen=False,
         launch_delay_ns=int(DELAY * 1e9), threshold_ns=0,

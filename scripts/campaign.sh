@@ -19,8 +19,9 @@ exec > >(tee -a "$out/log.txt") 2>&1
 provenance() {
 	echo "== $1: $(date -Is)"
 	echo "host $(hostname) kernel $(uname -r) cpus $(nproc)"
-	git rev-parse HEAD
-	git status --short
+	# The submission archive has no .git: fall back to its REVISION file.
+	git rev-parse HEAD 2>/dev/null || cat REVISION 2>/dev/null || echo unknown
+	git status --short 2>/dev/null || true
 }
 provenance start >"$out/provenance.txt"
 

@@ -25,6 +25,25 @@ GRADING_FIELDS = ("timestamp", "pid", "syscall_count", "syscall_errors",
                   "unmatched_exits", "start_failures", "syscall_duration_histogram")
 
 
+def source_revision():
+    """Commit of the code that ran, with -dirty for uncommitted source changes.
+
+    Outside a git checkout (the submission archive has no .git), fall back to
+    the REVISION file that `make zip` writes, so runs never depend on git.
+    """
+    try:
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
+                                           stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.CalledProcessError):
+        stamp = ROOT / "REVISION"
+        return stamp.read_text().strip() if stamp.exists() else "unknown"
+    # Source changes only: replacing a tracked result must not mark later runs dirty.
+    if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", ".", ":(exclude)results"],
+                      cwd=ROOT).returncode:
+        revision += "-dirty"
+    return revision
+
+
 def write_metadata(directory, metadata):
     pending = directory / "metadata.tmp"
     pending.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
@@ -227,11 +246,7 @@ def main():
     output = ROOT / "results" / f"{label}.json"
     run_id = f"{label}-{uuid.uuid4().hex[:12]}"
     recording = output.parent / "recordings" / run_id
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    # Source changes only: replacing a tracked result must not mark later runs dirty.
-    if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", ".", ":(exclude)results"],
-                      cwd=ROOT).returncode:
-        revision += "-dirty"
+    revision = source_revision()
     metadata = dict(
         schema_version=1, run_id=run_id, workload=workload, ipc=ipc, role=role,
         revision=revision, environment=platform.node(), kernel=platform.release(),

@@ -7,7 +7,7 @@ log=results/bonus/live-checks.log
 mkdir -p results/bonus
 sudo -v || exit 1
 {
-    echo "# $(date -Is)  revision $(git rev-parse --short HEAD)  kernel $(uname -r)"
+    echo "# $(date -Is)  revision $(git rev-parse --short HEAD 2>/dev/null || cat REVISION 2>/dev/null || echo unknown)  kernel $(uname -r)"
     status=0
     for check in scripts/sched_check.py scripts/fault_check.py \
                  scripts/correctness_check.py scripts/overhead_check.py; do

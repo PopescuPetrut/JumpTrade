@@ -39,6 +39,7 @@ zip: artefacts
 	mkdir -p $(STAGE)
 	git ls-files -z | xargs -0 cp --parents -t $(STAGE)
 	cp -r artefacts $(STAGE)/
+	echo "$$(git rev-parse HEAD)$$(git diff --quiet HEAD -- . ':(exclude)results' ':(exclude)artefacts' || echo -dirty)" > $(STAGE)/REVISION
 	cd $(DIST) && zip -qr $(NAME).zip $(NAME)
 	rm -rf $(STAGE)
 	@unzip -l $(ZIP) | tail -1

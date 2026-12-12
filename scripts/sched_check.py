@@ -27,7 +27,13 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.run_workload import ROOT, save_stream, stream_rows, write_metadata  # noqa: E402
+from scripts.run_workload import (  # noqa: E402
+    ROOT,
+    save_stream,
+    source_revision,
+    stream_rows,
+    write_metadata,
+)
 
 PROBE = ROOT / "bazel-bin/schedprobe/probe"
 OBSERVER = ROOT / "bazel-bin/observer/observer"
@@ -50,8 +56,7 @@ def record(mode, sudo, args=(), argv=None, timeout=60):
     probe = start_stopped(argv or [str(PROBE), mode, *args])
     meta = dict(
         schema_version=1, run_id=run_id, workload=f"{mode}-probe", ipc="none", role="other",
-        pid=probe.pid, revision=subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        pid=probe.pid, revision=source_revision(),
         environment=platform.node(), kernel=platform.release(), mode="full",
         capture="launch", status="recording", exec_seen=False, exit_seen=False,
         threshold_ns=THRESHOLD_NS, notes=[f"scripts/{Path(sys.argv[0]).name} {mode}"],

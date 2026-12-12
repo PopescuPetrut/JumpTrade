@@ -36,6 +36,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.run_workload import source_revision  # noqa: E402
 from scripts.sched_check import OBSERVER, PROBE, ROOT, start_stopped  # noqa: E402
 
 CALLS = 3_000_000
@@ -125,8 +126,7 @@ def main():
     report = {
         "calls_per_run": CALLS, "rounds": rounds, "threshold_ns": THRESHOLD_NS,
         "environment": platform.node(), "kernel": platform.release(),
-        "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT,
-                                            text=True).strip(),
+        "revision": source_revision(),
         "configs": summary,
     }
     path = ROOT / "results" / "bonus" / args.name
