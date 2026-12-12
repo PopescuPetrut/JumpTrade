@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "run_id": "threads-check-e8207140",
+  "workload": "threads-probe",
+  "ipc": "none",
+  "role": "other",
+  "pid": 146963,
+  "revision": "9be44f8c3e3ca082bb0b67f22c081e419af10ec2",
+  "environment": "petrut-laptop",
+  "kernel": "7.0.0-44-generic",
+  "mode": "full",
+  "capture": "launch",
+  "status": "complete",
+  "exec_seen": true,
+  "exit_seen": true,
+  "threshold_ns": 1000000,
+  "notes": [
+    "scripts/correctness_check.py threads"
+  ],
+  "eligible_events": 90,
+  "dropped_events": 0,
+  "duration_ns": 45710864260
+}
