@@ -115,9 +115,18 @@ int print_event(void *context, void *data, size_t size)
 		return -EINVAL;
 	printf("{\"event\":\"slow_syscall\",\"id\":%llu,\"pid\":%u,\"tid\":%u,"
 	       "\"syscall\":\"%s\",\"start_ns\":%llu,\"duration_ns\":%llu,"
-	       "\"ret\":%lld}\n",
+	       "\"ret\":%lld",
 	       ++reader->event_count, event->pid, event->tid,
 	       syscall_name(event->nr, fallback), event->start_ns,
 	       event->duration_ns, event->ret);
+	/* Phases only when the kernel verified they add up to the duration. */
+	if (event->has_phases)
+		printf(",\"phases\":{\"running_ns\":%llu,\"blocked_ns\":%llu,"
+		       "\"runnable_ns\":%llu,\"unknown_ns\":%llu},"
+		       "\"context_switches\":%llu",
+		       event->phase_ns[PHASE_RUNNING], event->phase_ns[PHASE_BLOCKED],
+		       event->phase_ns[PHASE_RUNNABLE], event->phase_ns[PHASE_UNKNOWN],
+		       event->switches);
+	printf("}\n");
 	return ferror(stdout) ? -EIO : 0;
 }

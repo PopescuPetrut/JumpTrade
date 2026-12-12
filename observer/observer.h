@@ -33,6 +33,41 @@ struct interval_detail {
 	struct syscall_detail calls[SYSCALL_LIMIT];
 };
 
+/* Scheduler phases. Index order is part of the binary layout. */
+#define PHASE_RUNNING 0
+#define PHASE_RUNNABLE 1
+#define PHASE_BLOCKED 2
+#define PHASE_UNKNOWN 3
+#define SCHED_PHASES 4
+
+/* One tracked thread, keyed by its kernel TID. */
+struct thread_sched {
+	__u64 last_ns; /* time of the last transition */
+	__u64 ns[SCHED_PHASES]; /* cumulative time per phase */
+	__u64 switches; /* switch-outs */
+	__u64 migrations;
+	__u32 state; /* PHASE_* */
+	__u32 reserved;
+};
+
+/* Totals of exited threads plus health counters for the whole process. */
+struct sched_totals {
+	__u64 generation; /* bumped when a thread moves here from the map */
+	__u64 ns[SCHED_PHASES];
+	__u64 switches;
+	__u64 migrations;
+	__u64 untracked; /* target threads that could not be registered */
+};
+
+/* Value of syscall_start: entry time plus the thread's scheduler clock. */
+struct call_start {
+	__u64 start_ns;
+	__u64 ns[SCHED_PHASES];
+	__u64 switches;
+	__u32 has_sched;
+	__u32 reserved;
+};
+
 struct slow_call {
 	__u64 start_ns;
 	__u64 duration_ns;
@@ -40,6 +75,11 @@ struct slow_call {
 	__s64 nr;
 	__u32 pid;
 	__u32 tid;
+	/* Valid only when has_phases: the parts add up to duration_ns. */
+	__u64 phase_ns[SCHED_PHASES];
+	__u64 switches;
+	__u32 has_phases;
+	__u32 reserved;
 };
 
 #endif /* OBSERVER_H */

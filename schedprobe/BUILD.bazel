@@ -1,0 +1,11 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+
+# Test target for scripts/sched_check.py. Not a graded workload.
+cc_binary(
+    name = "probe",
+    srcs = ["probe.c"],
+    copts = [
+        "-Wall",
+        "-Wextra",
+    ],
+)

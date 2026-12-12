@@ -14,6 +14,7 @@
 
 #include "observer.h"
 #include "detail.h"
+#include "sched.h"
 #include "observer.skel.h"
 
 #define NS_PER_MS 1000000ULL
@@ -111,7 +112,9 @@ static __u64 monotonic_ns(void)
 
 static void print_sample(pid_t pid, const struct syscall_stats *s,
 			 __u64 start_ns, __u64 elapsed_ns,
-			 const struct interval_detail *detail)
+			 const struct interval_detail *detail,
+			 const struct sched_sample *sched_prev,
+			 const struct sched_sample *sched_cur)
 {
 	unsigned long long calls = 0;
 	int b;
@@ -136,6 +139,8 @@ static void print_sample(pid_t pid, const struct syscall_stats *s,
 	printf("]");
 	if (detail)
 		print_detail(detail, calls, s->errors);
+	if (sched_cur)
+		print_scheduler(sched_prev, sched_cur, elapsed_ns);
 	printf("}\n");
 	fflush(stdout);
 }
@@ -143,6 +148,9 @@ static void print_sample(pid_t pid, const struct syscall_stats *s,
 int main(int argc, char **argv)
 {
 	struct syscall_stats prev = {0}, cur, delta;
+	/* Scheduler totals at the previous boundary; zero at launch. */
+	struct sched_sample sched_prev = {0}, sched_cur;
+	bool sched_prev_ok = true;
 	struct syscall_stats *percpu = NULL;
 	struct observer_bpf *skel = NULL;
 	struct stat pidns;
@@ -199,6 +207,14 @@ int main(int argc, char **argv)
 	skel->rodata->wait_exec = launch;
 	skel->rodata->detailed = detailed;
 	skel->rodata->threshold_ns = threshold;
+	/* Scheduler hooks run on every context switch system-wide. Basic mode
+	 * and attach mode never load them. */
+	if (!detailed) {
+		bpf_program__set_autoload(skel->progs.on_sched_switch, false);
+		bpf_program__set_autoload(skel->progs.on_sched_wakeup, false);
+		bpf_program__set_autoload(skel->progs.on_sched_wakeup_new, false);
+		bpf_program__set_autoload(skel->progs.on_sched_migrate, false);
+	}
 	if (launch) {
 		fds[0].fd = pidfd_open(pid, 0);
 		if (fds[0].fd < 0) {
@@ -323,9 +339,31 @@ int main(int argc, char **argv)
 				goto out;
 			}
 		}
-		print_sample(pid, &delta, previous - origin,
-			     launch ? now - previous : 0,
-			     detailed ? &reader.total : NULL);
+		{
+			bool publish = false;
+
+			if (detailed) {
+				/* Same instant as the sample end, so an open span
+				 * is split exactly at the boundary. */
+				bool ok = !sched_read(bpf_map__fd(skel->maps.sched_threads),
+						      bpf_map__fd(skel->maps.sched_exited),
+						      now, &sched_cur);
+
+				publish = ok && sched_prev_ok &&
+					  sched_interval_ok(&sched_prev, &sched_cur);
+				if (!ok)
+					fprintf(stderr, "Scheduler totals unavailable for this sample\n");
+				print_sample(pid, &delta, previous - origin, now - previous,
+					     &reader.total, &sched_prev,
+					     publish ? &sched_cur : NULL);
+				if (ok)
+					sched_prev = sched_cur;
+				sched_prev_ok = ok;
+			} else {
+				print_sample(pid, &delta, previous - origin,
+					     launch ? now - previous : 0, NULL, NULL, NULL);
+			}
+		}
 		if (finished && detailed) {
 			printf("{\"event\":\"stream_end\",\"eligible_events\":%llu,"
 			       "\"dropped_events\":%llu}\n",

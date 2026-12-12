@@ -73,7 +73,7 @@ def save_stream(rows, metadata, recording):
     """Keep the seven grading fields separate from optional replay detail."""
     detailed = "threshold_ns" in metadata
     identity = {"schema_version": 1, "run_id": metadata["run_id"]}
-    duration = event_count = omitted = calls = last_event_end = 0
+    duration = event_count = omitted = no_scheduler = calls = last_event_end = 0
     ended = False
     with (
         (recording / "samples.jsonl").open("w", encoding="utf-8") as samples,
@@ -122,12 +122,20 @@ def save_stream(rows, metadata, recording):
                 events.flush()
                 if "duration_bins" not in row or "syscalls" not in row:
                     omitted += 1
+                if "scheduler" not in row:
+                    no_scheduler += 1
             print(json.dumps(row | identity), file=samples, flush=True)
             print(json.dumps({key: row[key] for key in GRADING_FIELDS}), file=grading)
     if detailed and not ended:
         raise RuntimeError("missing final event counters")
+    notes = []
     if omitted:
-        metadata["notes"] = [f"Partial optional breakdown in {omitted} sample(s)."]
+        notes.append(f"Partial optional breakdown in {omitted} sample(s).")
+    if no_scheduler:
+        notes.append(f"Scheduler totals unavailable in {no_scheduler} sample(s): "
+                     "ambiguous, untracked or inconsistent thread state.")
+    if notes:
+        metadata["notes"] = notes
     return duration
 
 

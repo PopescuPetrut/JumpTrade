@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # bpftool often lives in sbin, which isn't usually in PATH
 SET_PATH = 'export PATH="$$PATH:/usr/sbin:/usr/local/sbin"; '
@@ -21,6 +21,7 @@ genrule(
     srcs = [
         "observer.bpf.c",
         "observer.h",
+        "sched_account.h",
         ":vmlinux_h",
     ],
     outs = ["observer.bpf.o"],
@@ -61,6 +62,9 @@ cc_binary(
         "detail.h",
         "main.c",
         "observer.h",
+        "sched.c",
+        "sched.h",
+        "sched_account.h",
     ],
     copts = [
         "-Wall",
@@ -68,4 +72,19 @@ cc_binary(
     ],
     linkopts = ["-lbpf"],
     deps = [":observer_skel"],
+)
+
+# Rootless check of the scheduler accounting that the BPF program runs.
+cc_test(
+    name = "sched_test",
+    srcs = [
+        "observer.h",
+        "sched_account.h",
+        "sched_test.c",
+    ],
+    copts = [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
 )
