@@ -164,3 +164,57 @@ def test_follow_rejects_duration_mismatch(tmp_path):
     (copy / "metadata.json").write_text(json.dumps(meta))
     with pytest.raises(RecordingError, match="samples end at"):
         load(copy)
+
+
+def _with_faults(tmp_path, faults):
+    copy = tmp_path / "faults"
+    shutil.copytree(FIXTURES / "blocked", copy)
+    path = copy / "samples.jsonl"
+    rows = [json.loads(x) for x in path.read_text().splitlines()]
+    for row, f in zip(rows, faults, strict=True):
+        row["page_faults"] = f
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return copy
+
+
+def _faults(minor, major, in_syscall=0, untimed=0, hist=None):
+    hist = hist or [minor + major - untimed, 0, 0, 0, 0]
+    return {"total": minor + major, "minor": minor, "major": major,
+            "in_syscall": in_syscall, "untimed": untimed, "duration_histogram_us": hist}
+
+
+def test_page_faults_load_and_merge(tmp_path):
+    from pulse.core.stats import totals, window
+
+    rec = load(_with_faults(tmp_path, [_faults(120, 0, 3), _faults(5, 2, 0, 1, [4, 1, 0, 1, 0])]))
+    assert rec.samples[1].page_faults.major == 2
+    assert rec.samples[1].page_faults.duration_histogram_us == (4, 1, 0, 1, 0)
+    t = totals(window(rec)).page_faults
+    assert (t.total, t.minor, t.major, t.in_syscall, t.untimed) == (127, 125, 2, 3, 1)
+    assert t.histogram == (124, 1, 0, 1, 0)
+
+
+def test_page_faults_absent_in_one_sample_means_unknown(tmp_path):
+    from pulse.core.stats import totals, window
+
+    copy = _with_faults(tmp_path, [_faults(1, 0), _faults(1, 0)])
+    path = copy / "samples.jsonl"
+    rows = [json.loads(x) for x in path.read_text().splitlines()]
+    del rows[1]["page_faults"]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert totals(window(load(copy))).page_faults is None
+
+
+@pytest.mark.parametrize("bad, message", [
+    ({**_faults(3, 1), "total": 5}, "fault total"),
+    (_faults(3, 1, hist=[1, 0, 0, 0, 0]), "fault histogram count"),
+    (_faults(3, 1, in_syscall=9), "faults in syscalls"),
+])
+def test_validator_rejects_inconsistent_faults(tmp_path, bad, message):
+    import subprocess
+    import sys
+
+    copy = _with_faults(tmp_path, [_faults(1, 0), bad])
+    run = subprocess.run([sys.executable, "-B", str(FIXTURES.parent / "validate.py"), str(copy)],
+                         capture_output=True, text=True)
+    assert run.returncode != 0 and message in run.stdout + run.stderr

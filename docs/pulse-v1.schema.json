@@ -2,12 +2,24 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "PULSE v1 recording and analysis contracts",
   "oneOf": [
-    {"$ref": "#/$defs/grading_sample"},
-    {"$ref": "#/$defs/metadata"},
-    {"$ref": "#/$defs/sample"},
-    {"$ref": "#/$defs/event"},
-    {"$ref": "#/$defs/analysis"},
-    {"$ref": "#/$defs/comparison"}
+    {
+      "$ref": "#/$defs/grading_sample"
+    },
+    {
+      "$ref": "#/$defs/metadata"
+    },
+    {
+      "$ref": "#/$defs/sample"
+    },
+    {
+      "$ref": "#/$defs/event"
+    },
+    {
+      "$ref": "#/$defs/analysis"
+    },
+    {
+      "$ref": "#/$defs/comparison"
+    }
   ],
   "$defs": {
     "metadata": {
@@ -30,50 +42,159 @@
       ],
       "allOf": [
         {
-          "if": {"properties": {"status": {"const": "complete"}}},
+          "if": {
+            "properties": {
+              "status": {
+                "const": "complete"
+              }
+            }
+          },
           "then": {
             "properties": {
-              "capture": {"const": "launch"},
-              "exec_seen": {"const": true},
-              "exit_seen": {"const": true}
+              "capture": {
+                "const": "launch"
+              },
+              "exec_seen": {
+                "const": true
+              },
+              "exit_seen": {
+                "const": true
+              }
             }
           }
         },
         {
-          "if": {"properties": {"status": {"enum": ["complete", "partial"]}}},
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "complete",
+                  "partial"
+                ]
+              }
+            }
+          },
           "then": {
-            "required": ["duration_ns"],
-            "dependentRequired": {"threshold_ns": ["eligible_events", "dropped_events"]}
+            "required": [
+              "duration_ns"
+            ],
+            "dependentRequired": {
+              "threshold_ns": [
+                "eligible_events",
+                "dropped_events"
+              ]
+            }
           }
         }
       ],
       "dependentRequired": {
-        "eligible_events": ["threshold_ns"],
-        "dropped_events": ["threshold_ns"]
+        "eligible_events": [
+          "threshold_ns"
+        ],
+        "dropped_events": [
+          "threshold_ns"
+        ]
       },
       "properties": {
-        "schema_version": {"const": 1},
-        "run_id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+$"},
-        "workload": {"type": "string", "minLength": 1},
-        "ipc": {"type": "string", "minLength": 1},
-        "role": {"enum": ["producer", "consumer", "other"]},
-        "pid": {"type": "integer", "minimum": 1},
-        "revision": {"type": "string", "minLength": 1},
-        "input_id": {"type": "string", "minLength": 1},
-        "launch_delay_ns": {"type": "integer", "minimum": 0},
-        "environment": {"type": "string", "minLength": 1},
-        "kernel": {"type": "string", "minLength": 1},
-        "mode": {"enum": ["basic", "full"]},
-        "capture": {"enum": ["launch", "attach"]},
-        "status": {"enum": ["recording", "complete", "partial", "failed"]},
-        "exec_seen": {"type": "boolean"},
-        "exit_seen": {"type": "boolean"},
-        "duration_ns": {"type": "integer", "minimum": 1},
-        "messages": {"type": "integer", "minimum": 1},
-        "threshold_ns": {"type": "integer", "minimum": 0},
-        "eligible_events": {"type": "integer", "minimum": 0},
-        "dropped_events": {"type": "integer", "minimum": 0},
-        "notes": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        "schema_version": {
+          "const": 1
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "workload": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ipc": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "enum": [
+            "producer",
+            "consumer",
+            "other"
+          ]
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "launch_delay_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kernel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "enum": [
+            "basic",
+            "full"
+          ]
+        },
+        "capture": {
+          "enum": [
+            "launch",
+            "attach"
+          ]
+        },
+        "status": {
+          "enum": [
+            "recording",
+            "complete",
+            "partial",
+            "failed"
+          ]
+        },
+        "exec_seen": {
+          "type": "boolean"
+        },
+        "exit_seen": {
+          "type": "boolean"
+        },
+        "duration_ns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "messages": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "threshold_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eligible_events": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dropped_events": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       }
     },
     "assignment_fields": {
@@ -88,119 +209,388 @@
         "syscall_duration_histogram"
       ],
       "properties": {
-        "timestamp": {"type": "integer", "minimum": 0},
-        "pid": {"type": "integer", "minimum": 1},
-        "syscall_count": {"type": "integer", "minimum": 0},
-        "syscall_errors": {"type": "integer", "minimum": 0},
-        "unmatched_exits": {"type": "integer", "minimum": 0},
-        "start_failures": {"type": "integer", "minimum": 0},
+        "timestamp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "syscall_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "syscall_errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unmatched_exits": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "start_failures": {
+          "type": "integer",
+          "minimum": 0
+        },
         "syscall_duration_histogram": {
           "type": "array",
-          "items": {"type": "integer", "minimum": 0},
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
           "minItems": 5,
           "maxItems": 5
         }
       }
     },
     "grading_sample": {
-      "allOf": [{"$ref": "#/$defs/assignment_fields"}],
+      "allOf": [
+        {
+          "$ref": "#/$defs/assignment_fields"
+        }
+      ],
       "unevaluatedProperties": false
     },
     "sample": {
-      "allOf": [{"$ref": "#/$defs/assignment_fields"}],
+      "allOf": [
+        {
+          "$ref": "#/$defs/assignment_fields"
+        }
+      ],
       "type": "object",
-      "required": ["schema_version", "run_id", "start_ns", "elapsed_ns"],
+      "required": [
+        "schema_version",
+        "run_id",
+        "start_ns",
+        "elapsed_ns"
+      ],
       "properties": {
-        "schema_version": {"const": 1},
-        "run_id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+$"},
-        "start_ns": {"type": "integer", "minimum": 0},
-        "elapsed_ns": {"type": "integer", "minimum": 1},
-        "syscalls": {"type": "array", "items": {"$ref": "#/$defs/syscall"}},
+        "schema_version": {
+          "const": 1
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "start_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "elapsed_ns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "syscalls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/syscall"
+          }
+        },
         "duration_bins": {
           "type": "object",
-          "propertyNames": {"pattern": "^([0-9]|[1-5][0-9]|6[0-3])$"},
-          "additionalProperties": {"type": "integer", "minimum": 1}
+          "propertyNames": {
+            "pattern": "^([0-9]|[1-5][0-9]|6[0-3])$"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
         },
-        "scheduler": {"$ref": "#/$defs/scheduler"}
+        "scheduler": {
+          "$ref": "#/$defs/scheduler"
+        },
+        "page_faults": {
+          "$ref": "#/$defs/page_faults"
+        }
       }
     },
     "syscall": {
       "type": "object",
-      "required": ["name", "count", "errors", "total_ns", "max_ns"],
+      "required": [
+        "name",
+        "count",
+        "errors",
+        "total_ns",
+        "max_ns"
+      ],
       "properties": {
-        "name": {"type": "string", "minLength": 1},
-        "count": {"type": "integer", "minimum": 1},
-        "errors": {"type": "integer", "minimum": 0},
-        "total_ns": {"type": "integer", "minimum": 0},
-        "max_ns": {"type": "integer", "minimum": 0}
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "scheduler": {
       "type": "object",
-      "required": ["cpu_time_ns", "cpu_percent", "blocked_ns", "runnable_ns", "context_switches"],
+      "required": [
+        "cpu_time_ns",
+        "cpu_percent",
+        "blocked_ns",
+        "runnable_ns",
+        "context_switches"
+      ],
       "properties": {
-        "cpu_time_ns": {"type": "integer", "minimum": 0},
-        "cpu_percent": {"type": "number", "minimum": 0},
-        "blocked_ns": {"type": "integer", "minimum": 0},
-        "runnable_ns": {"type": "integer", "minimum": 0},
-        "context_switches": {"type": "integer", "minimum": 0},
-        "migrations": {"type": "integer", "minimum": 0}
+        "cpu_time_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpu_percent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "blocked_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runnable_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "context_switches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "migrations": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "page_faults": {
+      "type": "object",
+      "required": [
+        "total",
+        "minor",
+        "major",
+        "in_syscall",
+        "untimed",
+        "duration_histogram_us"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "major": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "in_syscall": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "untimed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_histogram_us": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 5,
+          "maxItems": 5
+        }
       }
     },
     "event": {
       "type": "object",
-      "required": ["schema_version", "run_id", "event", "id", "pid", "tid", "syscall", "start_ns", "duration_ns", "ret"],
+      "required": [
+        "schema_version",
+        "run_id",
+        "event",
+        "id",
+        "pid",
+        "tid",
+        "syscall",
+        "start_ns",
+        "duration_ns",
+        "ret"
+      ],
       "properties": {
-        "schema_version": {"const": 1},
-        "run_id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+$"},
-        "event": {"const": "slow_syscall"},
-        "id": {"type": "integer", "minimum": 1},
-        "pid": {"type": "integer", "minimum": 1},
-        "tid": {"type": "integer", "minimum": 1},
-        "syscall": {"type": "string", "minLength": 1},
-        "start_ns": {"type": "integer", "minimum": 0},
-        "duration_ns": {"type": "integer", "minimum": 0},
-        "ret": {"type": "integer"},
-        "phases": {"$ref": "#/$defs/phases"},
-        "context_switches": {"type": "integer", "minimum": 0}
+        "schema_version": {
+          "const": 1
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "event": {
+          "const": "slow_syscall"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "tid": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "syscall": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ret": {
+          "type": "integer"
+        },
+        "phases": {
+          "$ref": "#/$defs/phases"
+        },
+        "context_switches": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "phases": {
       "type": "object",
-      "required": ["running_ns", "blocked_ns", "runnable_ns", "unknown_ns"],
+      "required": [
+        "running_ns",
+        "blocked_ns",
+        "runnable_ns",
+        "unknown_ns"
+      ],
       "properties": {
-        "running_ns": {"type": "integer", "minimum": 0},
-        "blocked_ns": {"type": "integer", "minimum": 0},
-        "runnable_ns": {"type": "integer", "minimum": 0},
-        "unknown_ns": {"type": "integer", "minimum": 0}
+        "running_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runnable_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "analysis": {
       "type": "object",
-      "required": ["schema_version", "run_id", "source", "summary", "findings", "limitations"],
+      "required": [
+        "schema_version",
+        "run_id",
+        "source",
+        "summary",
+        "findings",
+        "limitations"
+      ],
       "properties": {
-        "schema_version": {"const": 1},
-        "run_id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+$"},
-        "source": {"enum": ["local", "ai"]},
-        "summary": {"type": "string", "minLength": 1},
-        "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
-        "limitations": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        "schema_version": {
+          "const": 1
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "source": {
+          "enum": [
+            "local",
+            "ai"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/finding"
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       }
     },
     "finding": {
       "type": "object",
-      "required": ["title", "severity", "evidence", "explanation", "alternatives", "next_experiment"],
+      "required": [
+        "title",
+        "severity",
+        "evidence",
+        "explanation",
+        "alternatives",
+        "next_experiment"
+      ],
       "properties": {
-        "title": {"type": "string", "minLength": 1},
-        "severity": {"enum": ["info", "warning", "critical"]},
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "critical"
+          ]
+        },
         "evidence": {
           "type": "array",
-          "items": {"type": "string", "pattern": "^/(metadata|samples|events)/.+"},
+          "items": {
+            "type": "string",
+            "pattern": "^/(metadata|samples|events)/.+"
+          },
           "minItems": 1
         },
-        "explanation": {"type": "string", "minLength": 1},
-        "alternatives": {"type": "array", "items": {"type": "string", "minLength": 1}},
-        "next_experiment": {"type": "string", "minLength": 1}
+        "explanation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "next_experiment": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "comparison": {
@@ -219,33 +609,102 @@
         "reasons"
       ],
       "properties": {
-        "schema_version": {"const": 1},
-        "baseline": {"$ref": "#/$defs/run_ids"},
-        "candidate": {"$ref": "#/$defs/run_ids"},
-        "metric": {"type": "string", "minLength": 1},
-        "unit": {"type": "string", "minLength": 1},
-        "limit_percent": {"type": "number", "minimum": 0},
-        "baseline_median": {"type": ["number", "null"]},
-        "candidate_median": {"type": ["number", "null"]},
-        "delta_percent": {"type": ["number", "null"]},
-        "verdict": {"enum": ["pass", "fail", "inconclusive"]},
-        "reasons": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        "schema_version": {
+          "const": 1
+        },
+        "baseline": {
+          "$ref": "#/$defs/run_ids"
+        },
+        "candidate": {
+          "$ref": "#/$defs/run_ids"
+        },
+        "metric": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limit_percent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "baseline_median": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "candidate_median": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "delta_percent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "inconclusive"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       },
-      "if": {"properties": {"verdict": {"const": "inconclusive"}}},
-      "then": {"properties": {"reasons": {"minItems": 1}}},
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "inconclusive"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reasons": {
+            "minItems": 1
+          }
+        }
+      },
       "else": {
         "properties": {
-          "baseline": {"minItems": 3},
-          "candidate": {"minItems": 3},
-          "baseline_median": {"type": "number", "exclusiveMinimum": 0},
-          "candidate_median": {"type": "number", "minimum": 0},
-          "delta_percent": {"type": "number"}
+          "baseline": {
+            "minItems": 3
+          },
+          "candidate": {
+            "minItems": 3
+          },
+          "baseline_median": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "candidate_median": {
+            "type": "number",
+            "minimum": 0
+          },
+          "delta_percent": {
+            "type": "number"
+          }
         }
       }
     },
     "run_ids": {
       "type": "array",
-      "items": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+$"},
+      "items": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_-]+$"
+      },
       "minItems": 1,
       "uniqueItems": true
     }

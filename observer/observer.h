@@ -19,6 +19,15 @@ struct syscall_stats {
 	/* Cumulative health counters for the optional event stream. */
 	__u64 eligible_events;
 	__u64 dropped_events;
+	/* Page faults (full mode), counted like the kernel's min_flt/maj_flt. */
+	__u64 faults_minor;
+	__u64 faults_major;
+	/* Faults taken while a syscall of the same thread was in progress. */
+	__u64 faults_in_syscall;
+	/* Faults whose start time could not be stored: not in fault_hist. */
+	__u64 faults_untimed;
+	/* Handling time, first attempt to completion, syscall bucket edges. */
+	__u64 fault_hist[SYSCALL_HIST_BUCKETS];
 };
 
 struct syscall_detail {

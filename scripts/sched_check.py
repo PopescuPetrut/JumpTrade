@@ -17,7 +17,6 @@ Recordings go to results/checks/, away from the graded results.
 
 import json
 import os
-from pathlib import Path
 import platform
 import select
 import signal
@@ -25,6 +24,7 @@ import subprocess
 import sys
 import time
 import uuid
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.run_workload import ROOT, save_stream, stream_rows, write_metadata  # noqa: E402
@@ -43,13 +43,13 @@ def start_stopped(argv):
     return child
 
 
-def record(mode, sudo):
-    run_id = f"sched-check-{mode}-{uuid.uuid4().hex[:8]}"
+def record(mode, sudo, args=()):
+    run_id = f"{mode}-check-{uuid.uuid4().hex[:8]}"
     recording = ROOT / "results" / "checks" / run_id
     recording.mkdir(parents=True)
-    probe = start_stopped([str(PROBE), mode])
+    probe = start_stopped([str(PROBE), mode, *args])
     meta = dict(
-        schema_version=1, run_id=run_id, workload="sched-probe", ipc="none", role="other",
+        schema_version=1, run_id=run_id, workload=f"{mode}-probe", ipc="none", role="other",
         pid=probe.pid, revision=subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         environment=platform.node(), kernel=platform.release(), mode="full",

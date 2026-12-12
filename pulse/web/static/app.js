@@ -434,6 +434,7 @@ function drawRun(main, v, state) {
     sc ? vital("blocked", "k-blk", sc.blocked_ns, fmtNs, "sleeping", animate) : null,
     sc ? vital("runnable", "k-rbl", sc.runnable_ns, fmtNs, "waiting for cpu", animate) : null,
     sc ? vital("switches", "k-dim", sc.context_switches, fmtInt, sc.migrations !== null ? `${fmtInt(sc.migrations)} migr.` : "", animate) : null,
+    v.page_faults ? vital("page faults", "k-dim", v.page_faults.total, fmtInt, `${fmtInt(v.page_faults.major)} major`, animate) : null,
     vital("errors", t.errors ? "k-red" : "k-dim", t.errors, fmtInt, t.error_rate !== null ? `${(100 * t.error_rate).toFixed(2)}%` : "", animate));
 
   const trace = h("div", { class: "section" },
@@ -458,6 +459,19 @@ function drawRun(main, v, state) {
       })),
     }),
     keys([["running", "running"], ["runnable", "runnable"], ["blocked", "blocked"]])) : null;
+
+  const pf = v.page_faults;
+  const faults = pf ? h("div", { class: "section" },
+    kicker(h("b", {}, "page faults"), `per interval · ${fmtInt(pf.in_syscall)} of ${fmtInt(pf.total)} taken inside a syscall`),
+    columns({
+      label: "page faults per interval", animate, fmt: fmtInt,
+      series: [[bucketCls(2), "minor", "minor"], ["blocked", "major", "major (disk I/O)"]],
+      rows: v.samples.map((x) => ({
+        title: `${tick(x)} · ${fmtInt(x.faults_in_syscall || 0)} inside syscalls`, tick: tick(x),
+        values: { minor: x.faults_minor || 0, major: x.faults_major || 0 },
+      })),
+    }),
+    keys([[bucketCls(2), "minor"], ["blocked", "major (disk I/O)"]])) : null;
 
   const calls = h("div", { class: "section" },
     kicker(h("b", {}, "syscalls"), "per interval, by duration"),
@@ -552,7 +566,7 @@ function drawRun(main, v, state) {
 
   const notes = v.issues.length ? h("div", { class: "section" }, kicker(h("b", {}, "notes")), v.issues.map((i) => h("p", { class: "note" }, `! ${i}`))) : null;
 
-  const parts = [patient, vitals, trace, time, calls, h("div", { class: "section split" }, hist, tails), alarms, slow, table, notes].filter(Boolean);
+  const parts = [patient, vitals, trace, time, faults, calls, h("div", { class: "section split" }, hist, tails), alarms, slow, table, notes].filter(Boolean);
   if (animate) parts.forEach((p, i) => rise(p, Math.min(i, 6)));
   main.replaceChildren(...parts);
   if (state.selected !== null) select(state.selected, false);

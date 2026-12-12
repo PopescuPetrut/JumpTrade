@@ -1,6 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 
-# Test target for scripts/sched_check.py. Not a graded workload.
+# Test target for scripts/sched_check.py and scripts/fault_check.py. Not graded.
 cc_binary(
     name = "probe",
     srcs = ["probe.c"],

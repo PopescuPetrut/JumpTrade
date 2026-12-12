@@ -113,6 +113,12 @@ def validate(directory):
             last_cpu = previous_cpu = cpu
         else:
             previous_cpu = None
+        if "page_faults" in sample:
+            faults = sample["page_faults"]
+            check(faults["total"] == faults["minor"] + faults["major"], "fault total")
+            check(sum(faults["duration_histogram_us"]) + faults["untimed"] == faults["total"],
+                  "fault histogram count")
+            check(faults["in_syscall"] <= faults["total"], "faults in syscalls")
         if "duration_bins" in sample:
             check(sum(sample["duration_bins"].values()) == count, "fine histogram count")
         if "syscalls" in sample:

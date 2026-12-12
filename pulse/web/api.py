@@ -199,6 +199,7 @@ def run_view(rec: Recording) -> dict[str, Any]:
     samples = []
     for i, s in enumerate(rec.samples):
         sc = s.scheduler
+        pf = s.page_faults
         samples.append({
             "i": i, "start_ns": s.start_ns, "elapsed_ns": s.elapsed_ns,
             "calls": s.syscall_count, "errors": s.syscall_errors,
@@ -207,6 +208,9 @@ def run_view(rec: Recording) -> dict[str, Any]:
             "blocked_ns": sc.blocked_ns if sc else None,
             "runnable_ns": sc.runnable_ns if sc else None,
             "context_switches": sc.context_switches if sc else None,
+            "faults_minor": pf.minor if pf else None,
+            "faults_major": pf.major if pf else None,
+            "faults_in_syscall": pf.in_syscall if pf else None,
         })
     tails = []
     for p in TAIL_POINTS:
@@ -231,6 +235,11 @@ def run_view(rec: Recording) -> dict[str, Any]:
             "cpu_ns": sched.cpu_ns, "blocked_ns": sched.blocked_ns,
             "runnable_ns": sched.runnable_ns, "context_switches": sched.context_switches,
             "migrations": sched.migrations,
+        },
+        "page_faults": None if tot.page_faults is None else {
+            "total": tot.page_faults.total, "minor": tot.page_faults.minor,
+            "major": tot.page_faults.major, "in_syscall": tot.page_faults.in_syscall,
+            "untimed": tot.page_faults.untimed, "histogram": list(tot.page_faults.histogram),
         },
         "tail": tails,
         "samples": samples,

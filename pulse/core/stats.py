@@ -151,6 +151,16 @@ class SchedulerTotals:
 
 
 @dataclass(frozen=True)
+class FaultTotals:
+    total: int
+    minor: int
+    major: int
+    in_syscall: int
+    untimed: int
+    histogram: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class Totals:
     calls: int
     errors: int
@@ -161,6 +171,7 @@ class Totals:
     fine_bins: dict[int, int] | None  # None unless every sample has them
     syscalls: tuple[SyscallStat, ...] | None  # None unless every sample has them
     scheduler: SchedulerTotals | None  # None unless every sample has it
+    page_faults: FaultTotals | None = None  # None unless every sample has them
 
     @property
     def calls_per_s(self) -> float | None:
@@ -192,6 +203,21 @@ def totals(win: Window) -> Totals:
         fine_bins=_merge_bins(samples),
         syscalls=_merge_syscalls(samples),
         scheduler=_merge_scheduler(win),
+        page_faults=_merge_faults(samples),
+    )
+
+
+def _merge_faults(samples) -> FaultTotals | None:
+    if not samples or any(s.page_faults is None for s in samples):
+        return None
+    f = [s.page_faults for s in samples]
+    return FaultTotals(
+        total=sum(x.total for x in f),
+        minor=sum(x.minor for x in f),
+        major=sum(x.major for x in f),
+        in_syscall=sum(x.in_syscall for x in f),
+        untimed=sum(x.untimed for x in f),
+        histogram=tuple(map(sum, zip(*(x.duration_histogram_us for x in f), strict=True))),
     )
 
 

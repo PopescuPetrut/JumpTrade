@@ -7,13 +7,18 @@
  *   probe runnable   pinned to one CPU at nice 19 next to three busy
  *                    contenders at nice 0, then 100 sleeps of 1 ms: each
  *                    wakeup has to wait for the CPU (runnable time)
+ *   probe faults DIR anonymous, file-backed and in-syscall page faults of
+ *                    known counts (see faults() below), for
+ *                    scripts/fault_check.py; writes DIR/rusage.json
  */
 #define _GNU_SOURCE
+#include <fcntl.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -105,12 +110,85 @@ static int runnable(void)
 	return 0;
 }
 
+#define ANON_PAGES 20000
+#define FILE_PAGES 1000
+#define BUFFER_PAGES 256
+
+/* Each phase sits in its own sample: separated by sleeps > 1 s. */
+static int faults(const char *dir)
+{
+	long page = sysconf(_SC_PAGESIZE);
+	size_t file_len = (size_t)FILE_PAGES * page;
+	char path[4096], out[256];
+	struct rusage ru;
+	volatile char sum = 0;
+	char *anon, *map, *buf;
+	int fd, n;
+
+	/* 1. Anonymous memory: one minor fault per page touched. Huge pages
+	 * are refused so the count is per 4 KiB page. */
+	anon = mmap(NULL, (size_t)ANON_PAGES * page, PROT_READ | PROT_WRITE,
+		    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (anon == MAP_FAILED || madvise(anon, (size_t)ANON_PAGES * page, MADV_NOHUGEPAGE))
+		return perror("anon"), 1;
+	for (long i = 0; i < ANON_PAGES; i++)
+		anon[i * page] = 1;
+
+	/* Prepare a file whose pages are on disk but not in the page cache. */
+	snprintf(path, sizeof(path), "%s/faults.bin", dir);
+	fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600);
+	if (fd < 0 || ftruncate(fd, file_len))
+		return perror("file"), 1;
+	map = mmap(NULL, file_len, PROT_WRITE, MAP_SHARED, fd, 0);
+	if (map == MAP_FAILED)
+		return perror("mmap"), 1;
+	for (long i = 0; i < FILE_PAGES; i++)
+		map[i * page] = (char)i;
+	munmap(map, file_len);
+	if (fsync(fd) || posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED))
+		return perror("evict"), 1;
+	sleep_ns(1200000000L);
+
+	/* 2. File-backed: MADV_RANDOM turns off readahead, so every page is
+	 * read from disk by its own (major) fault. */
+	map = mmap(NULL, file_len, PROT_READ, MAP_SHARED, fd, 0);
+	if (map == MAP_FAILED || madvise(map, file_len, MADV_RANDOM))
+		return perror("mmap"), 1;
+	for (long i = 0; i < FILE_PAGES; i++)
+		sum += map[i * page];
+	sleep_ns(1200000000L);
+
+	/* 3. read() into an untouched buffer: the kernel's copy to user space
+	 * faults each page in, inside the syscall. The file is cached now. */
+	buf = mmap(NULL, (size_t)BUFFER_PAGES * page, PROT_READ | PROT_WRITE,
+		   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (buf == MAP_FAILED || madvise(buf, (size_t)BUFFER_PAGES * page, MADV_NOHUGEPAGE))
+		return perror("buffer"), 1;
+	if (pread(fd, buf, (size_t)BUFFER_PAGES * page, 0) != (ssize_t)BUFFER_PAGES * page)
+		return perror("pread"), 1;
+	close(fd);
+	unlink(path);
+
+	/* Own counters, written without touching new memory. */
+	getrusage(RUSAGE_SELF, &ru);
+	snprintf(path, sizeof(path), "%s/rusage.json", dir);
+	n = snprintf(out, sizeof(out), "{\"minflt\":%ld,\"majflt\":%ld}\n",
+		     ru.ru_minflt, ru.ru_majflt);
+	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (fd < 0 || write(fd, out, n) != n)
+		return perror("rusage"), 1;
+	close(fd);
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc == 2 && !strcmp(argv[1], "blocked"))
 		return blocked();
 	if (argc == 2 && !strcmp(argv[1], "runnable"))
 		return runnable();
-	fprintf(stderr, "usage: %s blocked|runnable\n", argv[0]);
+	if (argc == 3 && !strcmp(argv[1], "faults"))
+		return faults(argv[2]);
+	fprintf(stderr, "usage: %s blocked|runnable|faults DIR\n", argv[0]);
 	return 2;
 }

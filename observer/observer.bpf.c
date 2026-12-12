@@ -56,6 +56,14 @@ struct {
 	__type(value, struct syscall_stats);
 } stats SEC(".maps");
 
+/* Start of the page fault a target thread is handling (full mode). */
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, 16384);
+	__type(key, __u32);   /* namespace tid */
+	__type(value, __u64);
+} fault_start SEC(".maps");
+
 /* Swap slots at the sample boundary. A maximum cannot be differenced. */
 struct {
 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
@@ -327,6 +335,8 @@ int on_thread_exit(void *ctx)
 	if (wait_exec && launch_ns)
 		last_exit_ns = now;
 	bpf_map_delete_elem(&syscall_start, &pid_tgid);
+	tid = (__u32)pid_tgid;
+	bpf_map_delete_elem(&fault_start, &tid);
 
 	/* Keep the thread's totals for the process, then forget the thread.
 	 * The generation tells user space a thread moved between the two. */
@@ -397,5 +407,66 @@ int BPF_PROG(on_sched_migrate, struct task_struct *p, int dest_cpu)
 
 	if (t)
 		__sync_fetch_and_add(&t->migrations, 1);
+	return 0;
+}
+
+/*
+ * Page faults, loaded only in full mode. handle_mm_fault() is where every
+ * user fault and get_user_pages() fault is resolved, and it returns the
+ * classification. Counting follows mm_account_fault(): an attempt that
+ * returns VM_FAULT_RETRY is not counted (the retry is), errors are not
+ * counted, and a fault is major if it did I/O or needed a retry.
+ */
+#define FAULT_ERROR (VM_FAULT_OOM | VM_FAULT_SIGBUS | VM_FAULT_SIGSEGV | \
+		     VM_FAULT_HWPOISON | VM_FAULT_HWPOISON_LARGE | VM_FAULT_FALLBACK)
+
+SEC("fentry/handle_mm_fault")
+int BPF_PROG(on_fault_enter, struct vm_area_struct *vma, unsigned long address,
+	     unsigned int flags, struct pt_regs *regs)
+{
+	__u64 pid_tgid, now;
+	__u32 tid;
+
+	if ((wait_exec && !launch_ns) || !current_target(&pid_tgid))
+		return 0;
+	tid = (__u32)pid_tgid;
+	/* A retry keeps the start of the first attempt, which did the I/O. */
+	if ((flags & FAULT_FLAG_TRIED) && bpf_map_lookup_elem(&fault_start, &tid))
+		return 0;
+	now = bpf_ktime_get_ns();
+	bpf_map_update_elem(&fault_start, &tid, &now, BPF_ANY);
+	return 0;
+}
+
+SEC("fexit/handle_mm_fault")
+int BPF_PROG(on_fault_exit, struct vm_area_struct *vma, unsigned long address,
+	     unsigned int flags, struct pt_regs *regs, vm_fault_t ret)
+{
+	struct syscall_stats *s;
+	__u64 pid_tgid, now, *start;
+	__u32 tid;
+
+	if ((wait_exec && !launch_ns) || !current_target(&pid_tgid))
+		return 0;
+	if (ret & VM_FAULT_RETRY)
+		return 0;
+	now = bpf_ktime_get_ns();
+	tid = (__u32)pid_tgid;
+	start = bpf_map_lookup_elem(&fault_start, &tid);
+	s = this_cpu_stats();
+	if (s && !(ret & FAULT_ERROR)) {
+		if ((ret & VM_FAULT_MAJOR) || (flags & FAULT_FLAG_TRIED))
+			s->faults_major++;
+		else
+			s->faults_minor++;
+		if (start && now >= *start)
+			s->fault_hist[duration_bucket(now - *start)]++;
+		else
+			s->faults_untimed++;
+		if (bpf_map_lookup_elem(&syscall_start, &pid_tgid))
+			s->faults_in_syscall++;
+	}
+	if (start)
+		bpf_map_delete_elem(&fault_start, &tid);
 	return 0;
 }

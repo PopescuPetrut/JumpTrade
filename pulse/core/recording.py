@@ -59,6 +59,16 @@ class Scheduler:
 
 
 @dataclass(frozen=True)
+class PageFaults:
+    total: int  # minor + major
+    minor: int
+    major: int
+    in_syscall: int  # taken while a syscall of the same thread was running
+    untimed: int  # counted but not in the histogram
+    duration_histogram_us: tuple[int, int, int, int, int]  # syscall bucket edges
+
+
+@dataclass(frozen=True)
 class Sample:
     # None in grading files: no timing was recorded, so none is invented.
     start_ns: int | None
@@ -74,6 +84,7 @@ class Sample:
     syscalls: tuple[SyscallStat, ...] | None = None
     duration_bins: dict[int, int] | None = None
     scheduler: Scheduler | None = None
+    page_faults: PageFaults | None = None
 
 
 @dataclass(frozen=True)
@@ -209,6 +220,7 @@ def _sample(obj: dict[str, Any]) -> Sample:
     sched = obj.get("scheduler")
     syscalls = obj.get("syscalls")
     bins = obj.get("duration_bins")
+    faults = obj.get("page_faults")
     return Sample(
         start_ns=obj.get("start_ns"),
         elapsed_ns=obj.get("elapsed_ns"),
@@ -224,6 +236,11 @@ def _sample(obj: dict[str, Any]) -> Sample:
         scheduler=Scheduler(migrations=sched.get("migrations"),
                             **{k: v for k, v in sched.items() if k != "migrations"})
         if sched is not None else None,
+        page_faults=PageFaults(
+            total=faults["total"], minor=faults["minor"], major=faults["major"],
+            in_syscall=faults["in_syscall"], untimed=faults["untimed"],
+            duration_histogram_us=tuple(faults["duration_histogram_us"]),
+        ) if faults is not None else None,
     )
 
 
