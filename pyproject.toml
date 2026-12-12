@@ -1,0 +1,25 @@
+[project]
+name = "pulse"
+version = "0.1.0"
+description = "PULSE: analysis and interfaces for the eBPF syscall observer"
+readme = "docs/README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "jsonschema>=4",
+    "jsonpointer>=3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
