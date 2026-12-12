@@ -11,3 +11,4 @@ bazel-*
 *.egg-info/
 results/checks/
 updates.log
+run_all-results/

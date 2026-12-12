@@ -243,7 +243,8 @@ def main():
         for name in ("producer", "consumer")
     }
     label = f"{workload}-{ipc}-{role}"
-    output = ROOT / "results" / f"{label}.json"
+    # RESULTS_DIR lets ./run_all write elsewhere and leave results/ untouched.
+    output = Path(os.environ.get("RESULTS_DIR", ROOT / "results")).resolve() / f"{label}.json"
     run_id = f"{label}-{uuid.uuid4().hex[:12]}"
     recording = output.parent / "recordings" / run_id
     revision = source_revision()
@@ -262,9 +263,9 @@ def main():
         source = directory.parent / filename
     metadata["input_id"] = "sha256-" + hashlib.sha256(source.read_bytes()).hexdigest()
     recording.mkdir(parents=True)
-    print(f"Recording: {recording.relative_to(ROOT)}", flush=True)
+    print(f"Recording: {os.path.relpath(recording, ROOT)}", flush=True)
     capture(binaries, directory, collector, metadata, recording, output)
-    print(f"Observer output: {output.relative_to(ROOT)}")
+    print(f"Observer output: {os.path.relpath(output, ROOT)}")
     if not args.basic:
         print(f"Eligible events: {metadata['eligible_events']}, dropped: {metadata['dropped_events']}")
     for note in metadata.get("notes", []):

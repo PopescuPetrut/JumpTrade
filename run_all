@@ -1,0 +1,95 @@
+#!/bin/bash
+# One command for evaluators: checks the machine, builds, tests, runs the
+# observer on real workloads and prints your results next to ours.
+#
+#   ./run_all          ~1-2 min: all 3 IPC mechanisms x producer/consumer
+#                      (market-data), each checked against what it must do
+#   ./run_all --full   all 18 runs + net-iovec (several minutes: io-intensive
+#                      is ~20 s per run on an SSD, cpu-intensive shm ~100 s)
+#
+# Your runs go to run_all-results/. The submitted results in results/ are
+# never touched. Needs sudo once, for loading the eBPF programs.
+set -uo pipefail
+cd "$(dirname "$0")" || exit 1
+
+full=0
+[ "${1:-}" = "--full" ] && full=1
+start=$SECONDS
+bold() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+fail() { printf '\n\033[31mFAILED: %s\033[0m\n' "$*"; exit 1; }
+
+bold "1/5 machine check"
+missing=0
+for tool in bazel clang bpftool python3; do
+	if command -v "$tool" >/dev/null || [ -x "/usr/sbin/$tool" ]; then
+		echo "  ok   $tool"
+	else
+		echo "  MISSING $tool"; missing=1
+	fi
+done
+if [ -e /usr/include/bpf/libbpf.h ]; then echo "  ok   libbpf-dev"; else echo "  MISSING libbpf-dev"; missing=1; fi
+if [ -e /sys/kernel/btf/vmlinux ]; then echo "  ok   kernel BTF ($(uname -r))"; else echo "  MISSING /sys/kernel/btf/vmlinux (kernel without BTF)"; missing=1; fi
+if [ $missing = 1 ]; then
+	cat <<'HINT'
+
+Install the toolchain (Ubuntu), then run ./run_all again:
+  sudo apt install -y build-essential clang llvm libbpf-dev bpftool
+  sudo curl -fL -o /usr/local/bin/bazel \
+    "https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-$(dpkg --print-architecture)"
+  sudo chmod +x /usr/local/bin/bazel
+HINT
+	fail "missing tools"
+fi
+if [ -e /dev/shm/shm-object-name ] && ! pgrep -f 'md-shm-|io-shm-|cpuint-shm-' >/dev/null; then
+	echo "  note: removing a stale /dev/shm/shm-object-name left by an interrupted run"
+	rm -f /dev/shm/shm-object-name
+fi
+
+bold "2/5 build"
+bazel build //... 2>&1 | tail -1 || fail "bazel build"
+
+bold "3/5 unit test (eBPF phase accounting, no root)"
+bazel test //observer:sched_test 2>&1 | grep -E "PASSED|FAILED|ERROR" || fail "unit test"
+
+bold "4/5 observer runs (sudo is needed to load eBPF)"
+sudo -v || fail "sudo"
+out=run_all-results
+rm -rf "$out"
+mkdir -p "$out"
+export RESULTS_DIR="$PWD/$out"
+labels=()
+workloads=(market-data)
+[ $full = 1 ] && workloads=(market-data cpu-intensive io-intensive)
+for workload in "${workloads[@]}"; do
+	ipcs=(shm unix net)
+	[ "$workload" = io-intensive ] && ipcs+=(net-iovec)
+	for ipc in "${ipcs[@]}"; do
+		for role in producer consumer; do
+			printf '  %-36s' "$workload $ipc $role"
+			t=$SECONDS
+			if ./run.sh "$workload" "$ipc" "$role" >"$out/$workload-$ipc-$role.log" 2>&1; then
+				echo "done ($((SECONDS - t)) s)"
+			else
+				echo "FAILED, see $out/$workload-$ipc-$role.log"
+			fi
+			labels+=("$workload-$ipc-$role")
+			sudo -v
+		done
+	done
+done
+
+bold "5/5 your results vs ours"
+python3 -B scripts/run_all_summary.py "$out" results "${labels[@]}"
+status=$?
+
+cat <<EOF2
+
+Finished in $((SECONDS - start)) s.  Your output: $out/<workload>-<ipc>-<role>.json
+Where to look in REPORT.md:
+  Results at a glance      the main numbers in 7 lines
+  Grading map              every grading item -> file -> evidence
+  The observer (TODO 1-6)  what each TODO does and why it is correct
+  Q1 / Q2 / Q3             the three questions, answered with measurements
+  Bonus coverage           the official bonus list, item by item
+EOF2
+exit $status
