@@ -9,3 +9,4 @@ build/
 bazel-*
 .pytest_cache/
 *.egg-info/
+results/checks/

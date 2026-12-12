@@ -228,7 +228,9 @@ def main():
     run_id = f"{label}-{uuid.uuid4().hex[:12]}"
     recording = output.parent / "recordings" / run_id
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    if subprocess.run(["git", "diff", "--quiet", "HEAD"], cwd=ROOT).returncode:
+    # Source changes only: replacing a tracked result must not mark later runs dirty.
+    if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", ".", ":(exclude)results"],
+                      cwd=ROOT).returncode:
         revision += "-dirty"
     metadata = dict(
         schema_version=1, run_id=run_id, workload=workload, ipc=ipc, role=role,
