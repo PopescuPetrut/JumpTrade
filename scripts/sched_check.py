@@ -43,11 +43,11 @@ def start_stopped(argv):
     return child
 
 
-def record(mode, sudo, args=()):
+def record(mode, sudo, args=(), argv=None, timeout=60):
     run_id = f"{mode}-check-{uuid.uuid4().hex[:8]}"
     recording = ROOT / "results" / "checks" / run_id
     recording.mkdir(parents=True)
-    probe = start_stopped([str(PROBE), mode, *args])
+    probe = start_stopped(argv or [str(PROBE), mode, *args])
     meta = dict(
         schema_version=1, run_id=run_id, workload=f"{mode}-probe", ipc="none", role="other",
         pid=probe.pid, revision=subprocess.check_output(
@@ -65,7 +65,7 @@ def record(mode, sudo, args=()):
         if not select.select([pipe], [], [], 15)[0] or pipe.readline() != b"READY\n":
             raise RuntimeError("observer failed to confirm attachment (see stderr above)")
         probe.send_signal(signal.SIGCONT)
-        duration = save_stream(stream_rows(pipe, {"probe": probe}, time.monotonic() + 60),
+        duration = save_stream(stream_rows(pipe, {"probe": probe}, time.monotonic() + timeout),
                                meta, recording)
         if observer.wait(timeout=5) != 0 or probe.wait(timeout=5) != 0:
             raise RuntimeError("observer or probe failed")

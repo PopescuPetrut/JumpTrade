@@ -12,13 +12,15 @@ of them alike:
   basic       observer on the probe, basic mode (the TODO 1-6 programs)
   full        observer on the probe, full mode, threshold 100 us as in the
               campaign: per-syscall detail, scheduler and page fault hooks
+  full-every  full mode with threshold 0: every call also goes through the
+              ring buffer as an event (the cost of slow-call events)
   full-other  observer in full mode on a different, idle process: what the
               system-wide scheduler and fault hooks cost a process that is
               not observed
 
 Overhead per call = median(config) - median(none). Observer output goes to
 /dev/null (--output), so terminal or disk speed is not part of the result.
-Writes results/bonus/overhead.json.
+Writes results/bonus/overhead.json (or --name).
 """
 
 import argparse
@@ -38,13 +40,13 @@ from scripts.sched_check import OBSERVER, PROBE, ROOT, start_stopped  # noqa: E4
 
 CALLS = 3_000_000
 THRESHOLD_NS = 100_000
-CONFIGS = ("none", "basic", "full", "full-other")
+CONFIGS = ("none", "basic", "full", "full-every", "full-other")
 
 
-def attach(sudo, pid, full):
+def attach(sudo, pid, threshold):
     command = [*sudo, str(OBSERVER), str(pid), "--wait-exec", "--output", "/dev/null"]
-    if full:
-        command += ["--threshold-ns", str(THRESHOLD_NS)]
+    if threshold is not None:
+        command += ["--threshold-ns", str(threshold)]
     observer = subprocess.Popen(command, stdout=subprocess.PIPE, bufsize=0)
     if not select.select([observer.stdout], [], [], 15)[0] or \
             observer.stdout.readline() != b"READY\n":
@@ -59,11 +61,12 @@ def run_once(config, sudo, work):
     probe = start_stopped([str(PROBE), "loop", str(CALLS), str(out)])
     observer = other = None
     try:
-        if config in ("basic", "full"):
-            observer = attach(sudo, probe.pid, config == "full")
+        if config in ("basic", "full", "full-every"):
+            threshold = {"basic": None, "full": THRESHOLD_NS, "full-every": 0}[config]
+            observer = attach(sudo, probe.pid, threshold)
         elif config == "full-other":
             other = start_stopped(["sleep", "120"])
-            observer = attach(sudo, other.pid, True)
+            observer = attach(sudo, other.pid, THRESHOLD_NS)
             other.send_signal(signal.SIGCONT)
         probe.send_signal(signal.SIGCONT)
         if probe.wait(timeout=120) != 0:
@@ -88,7 +91,10 @@ def run_once(config, sudo, work):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--rounds", type=int, default=5)
-    rounds = parser.parse_args().rounds
+    parser.add_argument("--name", default="overhead.json",
+                        help="file name under results/bonus/ (default overhead.json)")
+    args = parser.parse_args()
+    rounds = args.rounds
     subprocess.run(["bazel", "build", "//observer:observer", "//schedprobe:probe"],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     sudo = []
@@ -123,7 +129,7 @@ def main():
                                             text=True).strip(),
         "configs": summary,
     }
-    path = ROOT / "results" / "bonus" / "overhead.json"
+    path = ROOT / "results" / "bonus" / args.name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2) + "\n")
     print(f"\nwritten {path.relative_to(ROOT)}")

@@ -91,6 +91,16 @@ static __always_inline bool current_target(__u64 *pid_tgid)
 	return true;
 }
 
+/* Cheap pre-filter for the global syscall and fault hooks: once the target's
+ * kernel TGID is known, any other process is rejected with one helper call,
+ * before the namespace lookup in current_target(). */
+static __always_inline bool other_process(void)
+{
+	__u32 k = kernel_tgid;
+
+	return k && (__u32)(bpf_get_current_pid_tgid() >> 32) != k;
+}
+
 static __always_inline struct sched_totals *exited_totals(void)
 {
 	__u32 zero = 0;
@@ -254,8 +264,11 @@ int on_sys_enter(void *ctx)
 	__u64 pid_tgid;
 	__u32 tid;
 
-	if ((wait_exec && !launch_ns) || !current_target(&pid_tgid))
+	if (other_process() || (wait_exec && !launch_ns) || !current_target(&pid_tgid))
 		return 0;
+	/* Attach mode learns the kernel TGID from the target's first syscall. */
+	if (!kernel_tgid)
+		kernel_tgid = bpf_get_current_pid_tgid() >> 32;
 
 	if (wait_exec && skip_exec_return)
 		skip_exec_return = 0;
@@ -289,7 +302,7 @@ int on_sys_exit(struct trace_event_raw_sys_exit *ctx)
 	struct call_start *start, entry;
 	__u64 now, duration;
 
-	if ((wait_exec && !launch_ns) || !current_target(&pid_tgid))
+	if (other_process() || (wait_exec && !launch_ns) || !current_target(&pid_tgid))
 		return 0;
 	if (wait_exec && skip_exec_return) {
 		skip_exec_return = 0;
@@ -427,7 +440,7 @@ int BPF_PROG(on_fault_enter, struct vm_area_struct *vma, unsigned long address,
 	__u64 pid_tgid, now;
 	__u32 tid;
 
-	if ((wait_exec && !launch_ns) || !current_target(&pid_tgid))
+	if (other_process() || (wait_exec && !launch_ns) || !current_target(&pid_tgid))
 		return 0;
 	tid = (__u32)pid_tgid;
 	/* A retry keeps the start of the first attempt, which did the I/O. */
@@ -446,7 +459,7 @@ int BPF_PROG(on_fault_exit, struct vm_area_struct *vma, unsigned long address,
 	__u64 pid_tgid, now, *start;
 	__u32 tid;
 
-	if ((wait_exec && !launch_ns) || !current_target(&pid_tgid))
+	if (other_process() || (wait_exec && !launch_ns) || !current_target(&pid_tgid))
 		return 0;
 	if (ret & VM_FAULT_RETRY)
 		return 0;
