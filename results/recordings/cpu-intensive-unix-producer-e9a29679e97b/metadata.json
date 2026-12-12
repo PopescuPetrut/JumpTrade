@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "run_id": "cpu-intensive-unix-producer-e9a29679e97b",
+  "workload": "cpu-intensive",
+  "ipc": "unix",
+  "role": "producer",
+  "revision": "91f7624c66b1445102fa2651d73cb93c44112bbd",
+  "environment": "petrut-laptop",
+  "kernel": "7.0.0-44-generic",
+  "mode": "full",
+  "capture": "launch",
+  "status": "complete",
+  "exec_seen": true,
+  "exit_seen": true,
+  "launch_delay_ns": 500000000,
+  "threshold_ns": 100000,
+  "input_id": "sha256-60d09639405fb9958d3577aefccd6dd8eb91b6dc35ab32c914db6ce66a9b7c7f",
+  "pid": 63725,
+  "eligible_events": 1,
+  "dropped_events": 0,
+  "duration_ns": 11603309793
+}

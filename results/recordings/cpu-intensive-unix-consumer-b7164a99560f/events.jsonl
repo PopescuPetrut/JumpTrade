@@ -1,0 +1,1 @@
+{"event": "slow_syscall", "id": 1, "pid": 63271, "tid": 63271, "syscall": "readv", "start_ns": 372220, "duration_ns": 11119682394, "ret": 4096, "phases": {"running_ns": 31558, "blocked_ns": 11119649527, "runnable_ns": 1309, "unknown_ns": 0}, "context_switches": 1, "schema_version": 1, "run_id": "cpu-intensive-unix-consumer-b7164a99560f"}

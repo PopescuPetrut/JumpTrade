@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "run_id": "io-intensive-shm-consumer-61069b88ad9e",
+  "workload": "io-intensive",
+  "ipc": "shm",
+  "role": "consumer",
+  "revision": "1f23c970266c4a41cd92484222b7d3e6259ca37a",
+  "environment": "petrut-laptop",
+  "kernel": "7.0.0-44-generic",
+  "mode": "full",
+  "capture": "launch",
+  "status": "failed",
+  "exec_seen": true,
+  "exit_seen": false,
+  "launch_delay_ns": 500000000,
+  "threshold_ns": 100000,
+  "input_id": "sha256-a3ea99e76027e0647344032f965785de113d45b2f77aab263d74ac8f26f3cc3d",
+  "pid": 67335,
+  "notes": [
+    "interrupted"
+  ]
+}

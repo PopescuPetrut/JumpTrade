@@ -1,0 +1,6 @@
+== start: 2026-12-12T13:46:15+02:00
+host petrut-laptop kernel 7.0.0-44-generic cpus 12
+91f7624c66b1445102fa2651d73cb93c44112bbd
+?? calibration/
+?? results/calib.json
+?? results/campaign/

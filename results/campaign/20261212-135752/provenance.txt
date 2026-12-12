@@ -1,0 +1,32 @@
+== start: 2026-12-12T13:57:52+02:00
+host petrut-laptop kernel 7.0.0-44-generic cpus 12
+1f23c970266c4a41cd92484222b7d3e6259ca37a
+ M results/market-data-shm-producer.json
+?? calibration/
+?? io-intensive/shm/updates.log
+?? results/calib.json
+?? results/campaign/
+?? results/cpu-intensive-net-consumer.json
+?? results/cpu-intensive-net-producer.json
+?? results/cpu-intensive-shm-consumer.json
+?? results/cpu-intensive-shm-producer.json
+?? results/cpu-intensive-unix-consumer.json
+?? results/cpu-intensive-unix-producer.json
+?? results/market-data-net-consumer.json
+?? results/market-data-net-producer.json
+?? results/market-data-shm-consumer.json
+?? results/market-data-unix-consumer.json
+?? results/market-data-unix-producer.json
+?? results/recordings/cpu-intensive-net-consumer-5a6620eaea6f/
+?? results/recordings/cpu-intensive-net-producer-9fc5baee3926/
+?? results/recordings/cpu-intensive-shm-consumer-1a943d428014/
+?? results/recordings/cpu-intensive-shm-producer-33c53e154cec/
+?? results/recordings/cpu-intensive-unix-consumer-b7164a99560f/
+?? results/recordings/cpu-intensive-unix-producer-e9a29679e97b/
+?? results/recordings/io-intensive-shm-consumer-0ab7eba7a534/
+?? results/recordings/market-data-net-consumer-777b629f278e/
+?? results/recordings/market-data-net-producer-f8c0825ba731/
+?? results/recordings/market-data-shm-consumer-c09dde1989c2/
+?? results/recordings/market-data-shm-producer-3d3b72238d46/
+?? results/recordings/market-data-unix-consumer-81724851342b/
+?? results/recordings/market-data-unix-producer-4130c636667b/

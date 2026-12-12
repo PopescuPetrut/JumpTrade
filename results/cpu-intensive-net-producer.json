@@ -1,0 +1,12 @@
+{"timestamp": 1797076256, "pid": 64654, "syscall_count": 483, "syscall_errors": 2, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [479, 3, 0, 0, 1]}
+{"timestamp": 1797076257, "pid": 64654, "syscall_count": 903, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [902, 1, 0, 0, 0]}
+{"timestamp": 1797076258, "pid": 64654, "syscall_count": 887, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [886, 1, 0, 0, 0]}
+{"timestamp": 1797076259, "pid": 64654, "syscall_count": 884, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [882, 2, 0, 0, 0]}
+{"timestamp": 1797076260, "pid": 64654, "syscall_count": 898, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [898, 0, 0, 0, 0]}
+{"timestamp": 1797076261, "pid": 64654, "syscall_count": 894, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [891, 3, 0, 0, 0]}
+{"timestamp": 1797076262, "pid": 64654, "syscall_count": 899, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [898, 1, 0, 0, 0]}
+{"timestamp": 1797076263, "pid": 64654, "syscall_count": 900, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [900, 0, 0, 0, 0]}
+{"timestamp": 1797076264, "pid": 64654, "syscall_count": 891, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [891, 0, 0, 0, 0]}
+{"timestamp": 1797076265, "pid": 64654, "syscall_count": 894, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [892, 2, 0, 0, 0]}
+{"timestamp": 1797076266, "pid": 64654, "syscall_count": 888, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [887, 1, 0, 0, 0]}
+{"timestamp": 1797076266, "pid": 64654, "syscall_count": 621, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [618, 3, 0, 0, 0]}

@@ -1,0 +1,234 @@
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (5 packages loaded, 0 targets configured)
+Analyzing: 35 targets (5 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (5 packages loaded, 63 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.269s, Critical Path: 0.01s
+INFO: 1 process: 138 action cache hit, 1 internal.
+INFO: Build completed successfully, 1 total action
+Watching PID 59052; Ctrl-C to stop.
+{"timestamp":1797075977,"pid":59052,"syscall_count":79,"syscall_errors":20,"unmatched_exits":1,"start_failures":0,"syscall_duration_histogram":[59,1,0,0,19]}
+{"timestamp":1797075978,"pid":59052,"syscall_count":80,"syscall_errors":20,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[59,1,0,0,20]}
+{"timestamp":1797075979,"pid":59052,"syscall_count":80,"syscall_errors":20,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[58,2,0,0,20]}
+PASS: captured failed calls and calls lasting at least 10 ms
+
+### market-data shm consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.122s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/market-data-shm-consumer-c09dde1989c2
+Observer output: results/market-data-shm-consumer.json
+Eligible events: 0, dropped: 0
+results/market-data-shm-consumer.json: OK (samples=1, lifetime coverage unknown)
+
+### market-data shm producer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.111s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/market-data-shm-producer-3d3b72238d46
+Observer output: results/market-data-shm-producer.json
+Eligible events: 0, dropped: 0
+results/market-data-shm-producer.json: OK (samples=1, lifetime coverage unknown)
+
+### market-data unix consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.096s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/market-data-unix-consumer-81724851342b
+Observer output: results/market-data-unix-consumer.json
+Eligible events: 0, dropped: 0
+results/market-data-unix-consumer.json: OK (samples=1, lifetime coverage unknown)
+
+### market-data unix producer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.096s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/market-data-unix-producer-4130c636667b
+Observer output: results/market-data-unix-producer.json
+Eligible events: 1, dropped: 0
+results/market-data-unix-producer.json: OK (samples=1, lifetime coverage unknown)
+
+### market-data net consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.094s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/market-data-net-consumer-777b629f278e
+Observer output: results/market-data-net-consumer.json
+Eligible events: 2, dropped: 0
+results/market-data-net-consumer.json: OK (samples=1, lifetime coverage unknown)
+
+### market-data net producer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.090s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/market-data-net-producer-f8c0825ba731
+Observer output: results/market-data-net-producer.json
+Eligible events: 1, dropped: 0
+results/market-data-net-producer.json: OK (samples=1, lifetime coverage unknown)
+
+### cpu-intensive shm consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.117s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/cpu-intensive-shm-consumer-1a943d428014
+Observer output: results/cpu-intensive-shm-consumer.json
+Eligible events: 0, dropped: 0
+results/cpu-intensive-shm-consumer.json: OK (samples=102, lifetime coverage unknown)
+
+### cpu-intensive shm producer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.104s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/cpu-intensive-shm-producer-33c53e154cec
+Observer output: results/cpu-intensive-shm-producer.json
+Eligible events: 0, dropped: 0
+results/cpu-intensive-shm-producer.json: OK (samples=91, lifetime coverage unknown)
+
+### cpu-intensive unix consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.096s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/cpu-intensive-unix-consumer-b7164a99560f
+Observer output: results/cpu-intensive-unix-consumer.json
+Eligible events: 1, dropped: 0
+results/cpu-intensive-unix-consumer.json: OK (samples=24, lifetime coverage unknown)
+
+### cpu-intensive unix producer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.100s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/cpu-intensive-unix-producer-e9a29679e97b
+Observer output: results/cpu-intensive-unix-producer.json
+Eligible events: 1, dropped: 0
+results/cpu-intensive-unix-producer.json: OK (samples=12, lifetime coverage unknown)
+
+### cpu-intensive net consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.098s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/cpu-intensive-net-consumer-5a6620eaea6f
+Observer output: results/cpu-intensive-net-consumer.json
+Eligible events: 1, dropped: 0
+results/cpu-intensive-net-consumer.json: OK (samples=13, lifetime coverage unknown)
+
+### cpu-intensive net producer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.092s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/cpu-intensive-net-producer-9fc5baee3926
+Observer output: results/cpu-intensive-net-producer.json
+Eligible events: 1, dropped: 0
+results/cpu-intensive-net-producer.json: OK (samples=12, lifetime coverage unknown)
+
+### io-intensive shm consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.091s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/io-intensive-shm-consumer-0ab7eba7a534

@@ -1,0 +1,13 @@
+{"timestamp": 1797076243, "pid": 64190, "syscall_count": 854, "syscall_errors": 1, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [841, 12, 0, 1, 0]}
+{"timestamp": 1797076244, "pid": 64190, "syscall_count": 818, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [818, 0, 0, 0, 0]}
+{"timestamp": 1797076245, "pid": 64190, "syscall_count": 802, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [802, 0, 0, 0, 0]}
+{"timestamp": 1797076246, "pid": 64190, "syscall_count": 800, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [799, 1, 0, 0, 0]}
+{"timestamp": 1797076247, "pid": 64190, "syscall_count": 817, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [817, 0, 0, 0, 0]}
+{"timestamp": 1797076248, "pid": 64190, "syscall_count": 826, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [825, 1, 0, 0, 0]}
+{"timestamp": 1797076249, "pid": 64190, "syscall_count": 826, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [826, 0, 0, 0, 0]}
+{"timestamp": 1797076250, "pid": 64190, "syscall_count": 830, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [829, 1, 0, 0, 0]}
+{"timestamp": 1797076251, "pid": 64190, "syscall_count": 810, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [808, 2, 0, 0, 0]}
+{"timestamp": 1797076252, "pid": 64190, "syscall_count": 827, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [827, 0, 0, 0, 0]}
+{"timestamp": 1797076253, "pid": 64190, "syscall_count": 803, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [803, 0, 0, 0, 0]}
+{"timestamp": 1797076254, "pid": 64190, "syscall_count": 810, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [809, 1, 0, 0, 0]}
+{"timestamp": 1797076254, "pid": 64190, "syscall_count": 215, "syscall_errors": 1, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [214, 1, 0, 0, 0]}

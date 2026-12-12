@@ -1,0 +1,30 @@
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.104s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Watching PID 66896; Ctrl-C to stop.
+{"timestamp":1797076673,"pid":66896,"syscall_count":79,"syscall_errors":20,"unmatched_exits":1,"start_failures":0,"syscall_duration_histogram":[59,1,0,0,19]}
+{"timestamp":1797076674,"pid":66896,"syscall_count":80,"syscall_errors":20,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[60,0,0,0,20]}
+{"timestamp":1797076675,"pid":66896,"syscall_count":80,"syscall_errors":20,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[59,1,0,0,20]}
+PASS: captured failed calls and calls lasting at least 10 ms
+
+### io-intensive shm consumer
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+Analyzing: 35 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 35 targets (0 packages loaded, 0 targets configured).
+INFO: Found 35 targets...
+INFO: Elapsed time: 0.082s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+Recording: results/recordings/io-intensive-shm-consumer-61069b88ad9e

@@ -1,0 +1,1 @@
+{"event": "slow_syscall", "id": 1, "pid": 60838, "tid": 60838, "syscall": "accept", "start_ns": 319262, "duration_ns": 500707446, "ret": 4, "phases": {"running_ns": 11319, "blocked_ns": 500694580, "runnable_ns": 1547, "unknown_ns": 0}, "context_switches": 1, "schema_version": 1, "run_id": "market-data-unix-producer-4130c636667b"}

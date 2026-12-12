@@ -10,3 +10,4 @@ bazel-*
 .pytest_cache/
 *.egg-info/
 results/checks/
+updates.log

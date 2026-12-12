@@ -1,0 +1,12 @@
+{"timestamp": 1797076218, "pid": 63725, "syscall_count": 38, "syscall_errors": 3, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [34, 3, 0, 0, 1]}
+{"timestamp": 1797076219, "pid": 63725, "syscall_count": 0, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [0, 0, 0, 0, 0]}
+{"timestamp": 1797076220, "pid": 63725, "syscall_count": 0, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [0, 0, 0, 0, 0]}
+{"timestamp": 1797076221, "pid": 63725, "syscall_count": 0, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [0, 0, 0, 0, 0]}
+{"timestamp": 1797076222, "pid": 63725, "syscall_count": 0, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [0, 0, 0, 0, 0]}
+{"timestamp": 1797076223, "pid": 63725, "syscall_count": 0, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [0, 0, 0, 0, 0]}
+{"timestamp": 1797076224, "pid": 63725, "syscall_count": 0, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [0, 0, 0, 0, 0]}
+{"timestamp": 1797076225, "pid": 63725, "syscall_count": 0, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [0, 0, 0, 0, 0]}
+{"timestamp": 1797076226, "pid": 63725, "syscall_count": 0, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [0, 0, 0, 0, 0]}
+{"timestamp": 1797076227, "pid": 63725, "syscall_count": 0, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [0, 0, 0, 0, 0]}
+{"timestamp": 1797076228, "pid": 63725, "syscall_count": 0, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [0, 0, 0, 0, 0]}
+{"timestamp": 1797076229, "pid": 63725, "syscall_count": 15, "syscall_errors": 0, "unmatched_exits": 0, "start_failures": 0, "syscall_duration_histogram": [3, 12, 0, 0, 0]}

@@ -1,0 +1,4 @@
+== start: 2026-12-12T14:02:50+02:00
+host petrut-laptop kernel 7.0.0-44-generic cpus 12
+1f23c970266c4a41cd92484222b7d3e6259ca37a
+?? results/campaign/

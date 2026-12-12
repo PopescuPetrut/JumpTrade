@@ -1,0 +1,1 @@
+{"event": "slow_syscall", "id": 1, "pid": 63725, "tid": 63725, "syscall": "accept", "start_ns": 532556, "duration_ns": 500356102, "ret": 4, "phases": {"running_ns": 15725, "blocked_ns": 500338998, "runnable_ns": 1379, "unknown_ns": 0}, "context_switches": 1, "schema_version": 1, "run_id": "cpu-intensive-unix-producer-e9a29679e97b"}
