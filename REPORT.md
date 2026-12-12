@@ -6,7 +6,7 @@ We built a C/eBPF/libbpf observer that attaches to one process and reports, ever
 - **where the time went**: running on a CPU, waiting for a CPU, or blocked;
 - page faults.
 
-We measured all 18 required configurations with `run.sh` and answered the three questions with those numbers. Every number in this report comes from a file committed in `results/` and can be regenerated with the commands in [Reproducing everything](#reproducing-everything).
+We measured all 18 required configurations with `run.sh` and answered the three questions with those numbers. Every number in this report comes from a file committed in `results/` and can be regenerated with the commands in [How to run](#how-to-run).
 
 ## Results at a glance
 
@@ -34,7 +34,7 @@ We measured all 18 required configurations with `run.sh` and answered the three 
 
 **Where to start reading.** The graded observer is `observer/`: about 1,500 lines of C, 1,156 of them in `observer.bpf.c`, `main.c` and `observer.h`. The TODOs are in `observer.bpf.c` (`duration_bucket`, `on_sys_enter`, `on_sys_exit`, `on_thread_exit`) and in `main.c` (`stats_sub`, `read_totals`). Everything under `pulse/`, `tests/` and `docs/` is optional analysis tooling for bonus item B5. The required part does not depend on it.
 
-**How to run.** Run from the archive root, on a machine with `clang`, `libbpf-dev`, `bpftool` and Bazel. Runs do not need git: the archive has no `.git`, and the code revision comes from the `REVISION` file.
+**How to run.** Run from the archive root, on a machine with `clang`, `libbpf-dev`, `bpftool` and Bazel. Runs do not need git: the archive has no `.git`, and the code revision comes from the `REVISION` file. All commands are in [How to run](#how-to-run).
 
 ```console
 ./build_and_run.sh                       # build, unit test, all 18 runs + net-iovec (asks for sudo once)
@@ -480,33 +480,78 @@ The slowest `accept` of the market-data TCP producer is event #1 in `market-data
   - No metric is read from `/proc`.
   - The workloads are unchanged since the starter import (`git log 59f982d..HEAD -- market-data cpu-intensive io-intensive` is empty).
 
-## Reproducing everything
+## How to run
 
+All commands run from the repository root, or from the archive root, which works the same without `.git`. Anything that loads the observer needs root: the scripts call `sudo` themselves and ask for the password once.
+
+**1. Prerequisites** (Ubuntu, as in the assignment):
 ```console
-# observer, unit test of the BPF accounting logic
-bazel build //...
-bazel test //observer:sched_test
+sudo apt install -y build-essential clang llvm libbpf-dev bpftool
+# Bazel via Bazelisk, see README.md "Setup"
+ls /sys/kernel/btf/vmlinux        # the kernel must expose BTF
+```
 
-# one required run (writes results/<workload>-<ipc>-<role>.json)
-./run.sh market-data shm consumer
+**2. Build and test, without root:**
+```console
+bazel build //...                       # observer, workloads, test programs
+bazel test //observer:sched_test        # the BPF phase accounting, as a normal C test
+```
 
-# verify committed results and regenerate every table in this report
-python3 -B scripts/campaign_check.py
-python3 -B scripts/report_tables.py            # -> results/report-tables.md
+**3. One run, as in the assignment:**
+```console
+./run.sh market-data shm consumer       # -> results/market-data-shm-consumer.json
+./run.sh io-intensive net producer      # role: consumer (default) or producer
+./run.sh cpu-intensive unix consumer --basic   # only the 7 required fields, no extra hooks
+```
+Each run prints the recording directory (`results/recordings/<run>/`) and the grading file it wrote.
 
-# checks against independent references (need sudo)
+**4. Everything at once:**
+```console
+./build_and_run.sh                      # build, unit test, all 18 runs + net-iovec, then campaign_check
+./build_and_run.sh market-data          # one workload only
+```
+Expect a few minutes: io-intensive takes about 20 s per run on an SSD, and much longer on a rotating disk (see Q3). Each run's log and provenance go to `results/campaign/<time>/`.
+
+**5. The observer by hand,** attached to any process:
+```console
+sudo bazel-bin/observer/observer <PID>                                     # one JSON line per second, Ctrl-C to stop
+sudo bazel-bin/observer/observer <PID> --interval-ms 250 --duration-s 10 --output out.jsonl
+bazel-bin/observer/observer --help
+```
+
+**6. Check the results.** These scripts check the committed files and need no root:
+```console
+python3 -B scripts/campaign_check.py    # every results/*.json matches one complete recording
+python3 -B docs/validate.py results/recordings/<run>
+python3 -B scripts/report_tables.py     # regenerates every table in this report
 python3 calibration/check.py results/calib.json
-python3 scripts/sched_check.py
-python3 scripts/fault_check.py
-python3 scripts/correctness_check.py        # strace comparison, thread cleanup (TODO 4)
-python3 scripts/overhead_check.py           # -> results/bonus/overhead.json
-./scripts/live_checks.sh                    # all of the above, log in results/bonus/
+```
+To record the calibration file again:
+```console
+bazel-bin/calibration/calib 66 & sudo bazel-bin/observer/observer $! --duration-s 65 --output results/calib.json
+```
 
-# analysis tools
-uv sync && uv run pytest
+**7. Checks against independent references** (root, about 4 minutes in total):
+```console
+./scripts/live_checks.sh                # runs all of the following, log in results/bonus/live-checks.log
+python3 scripts/sched_check.py          # B1: blocked and runnable probes
+python3 scripts/fault_check.py          # B3 + B4: page faults vs getrusage, CLI options
+python3 scripts/correctness_check.py    # strace comparison, TODO 4 thread cleanup
+python3 scripts/overhead_check.py       # B6 -> results/bonus/overhead.json
+```
+
+**8. Analysis tools** (optional, need [uv](https://docs.astral.sh/uv/)):
+```console
+uv sync && uv run pytest                # 99 tests
 uv run pulse summary results/recordings/<run>
 uv run pulse analyze results/recordings/<run>
-uv run pulse web                               # http://127.0.0.1:8000/
+uv run pulse replay results/recordings/<run>     # terminal UI
+uv run pulse web                                 # http://127.0.0.1:8000/
+```
+
+**9. The submission archive:**
+```console
+make zip                                # -> dist/jumptrade-pulse.zip
 ```
 
 ## How we used an LLM
