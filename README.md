@@ -1,0 +1,3 @@
+# JumpTrade
+
+Proiect pentru hackathon.
