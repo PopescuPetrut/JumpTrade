@@ -153,7 +153,7 @@ E un fișier de notare, fără evenimente, deci totul e **interval**, nu valoare
 
 | Prioritate | Ce | Cine |
 |---|---|---|
-| 1 | **TUI cu Textual** (`pulse replay DIR`, `pulse live DIR`, tastele din plan). Core-ul are deja tot ce-i trebuie, inclusiv `Follower` pentru live. | tu (B) |
+| 1 | ~~TUI cu Textual~~ ✅ făcut, vezi secțiunea 8 | tu (B) |
 | 2 | **Push `pulse-core`** + PR spre `main` sau merge, după ce te uiți tu | tu |
 | 3 | Prima înregistrare reală de la Mihai în `results/recordings/<run_id>/`, rulată prin `pulse summary` și `pulse analyze` | amândoi |
 | 4 | Tabele pentru `REPORT.md` din cele 18 rulări (pot face un `pulse report`) | B |
@@ -165,7 +165,39 @@ E un fișier de notare, fără evenimente, deci totul e **interval**, nu valoare
 
 ---
 
-## 8. Concepte de știut la prezentare
+## 8. TUI-ul (Textual): adăugat după
+
+```bash
+uv run pulse replay docs/fixtures/blocked --compare docs/fixtures/runnable
+uv run pulse replay results/calib.json            # fișier de notare: fără timp și fără evenimente
+uv run pulse live   results/recordings/<run_id>   # urmărește o înregistrare în timp ce e scrisă
+```
+
+| Tastă | Ce face |
+|---|---|
+| `space` | replay: play/pauză (de la capăt dacă ești la final). Live: îngheață vizualizarea, **colectarea continuă** |
+| `←` `→` | un sample înapoi/înainte (`shift`: 10) · `home` / `end` |
+| `n` `p` | următorul/precedentul **incident** (apel peste buget), cu seek până la el |
+| `enter` | detaliile apelului: faze, finding, cauze posibile, experiment, **dovezi rezolvate** |
+| `b` | schimbă bugetul (ex. `12ms`); incidentele se recalculează |
+| `d` | comparație A/B cu altă înregistrare (`--compare` sau o cale introdusă) |
+| `?` / `q` | ajutor / ieșire |
+
+**Ce arată ecranul:**
+- **status:** run, capture, live/pauză, sample, timp, buget
+- **intervalul curent:** histograma sample-ului
+- **„up to this point”:** totaluri, p50–p99.9, buget, scheduler
+- **sparkline:** apeluri/s pe sample
+- **tabel:** incidente
+- **note:** issues + ce **lipsește** (scheduler, breakdown, evenimente)
+
+**Structură:** `pulse/tui/model.py` conține regulile de navigare, fără Textual, testate separat. `pulse/tui/app.py` conține doar afișarea, iar toate cifrele vin din `pulse/core`.
+
+**Testat headless** cu pilotul Textual: toate tastele, buget invalid, live cu pauză și reluare, flux live corupt (aplicația nu cade, afișează nota), fișier de notare la 80×24 și la 200×60. Suita completă are **82 de teste**, rulată de 5 ori la rând fără erori.
+
+---
+
+## 9. Concepte de știut la prezentare
 
 - **De ce „exact vs. interval”?** Histograma acoperă tot, dar e grosieră. Evenimentele sunt exacte, dar doar pentru apelurile lente. Nu prezentăm niciodată un interval ca valoare exactă.
 - **De ce p99 vine din evenimente?** Dacă salvăm *toate* apelurile ≥ prag, ele sunt exact cele mai lente M apeluri. Rangul p99 cade printre ele, deci îl știm exact.

@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from jsonpointer import resolve_pointer
+
 from pulse.core.recording import Event, Recording
 from pulse.core.stats import (
     Window,
@@ -300,3 +302,23 @@ def analyze(rec: Recording, win: Window | None = None) -> dict[str, Any]:
         "findings": findings,
         "limitations": limitations,
     }
+
+
+# --------------------------------------------------------------------------
+# Helpers for interfaces
+# --------------------------------------------------------------------------
+
+
+def explain_event(rec: Recording, event: Event) -> dict[str, Any]:
+    """The finding for one recorded call, as analyze() would report it."""
+    return _event_finding(rec, event)
+
+
+def logical_document(rec: Recording) -> dict[str, Any]:
+    """The object evidence pointers refer to: metadata, samples, events."""
+    return {k: rec.raw[k] for k in ("metadata", "samples", "events") if k in rec.raw}
+
+
+def resolve_evidence(rec: Recording, pointer: str) -> Any:
+    """Value behind an evidence pointer. Raises if the pointer is dangling."""
+    return resolve_pointer(logical_document(rec), pointer)

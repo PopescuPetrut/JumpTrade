@@ -1,5 +1,7 @@
 """`pulse` command line. Thin layer: all numbers come from pulse.core.
 
+    pulse replay PATH [--budget 100us] [--compare OTHER]
+    pulse live DIR    [--budget 100us] [--compare OTHER]
     pulse summary PATH [--budget 100us] [--from N --to M]
     pulse analyze PATH [--output FILE]
     pulse compare A B
@@ -13,27 +15,22 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
-from pulse.core import RecordingError, load
+from pulse.core import RecordingError, load, units
 from pulse.core import compare as cmp
 from pulse.core.diagnose import analyze
 from pulse.core.recording import BUCKET_LABELS
 from pulse.core.stats import budget, fmt_ns, phase_totals, slowest, tail, totals, window
 
 EXIT_INVALID = 2
-UNITS = {"ns": 1, "us": 1_000, "µs": 1_000, "ms": 1_000_000, "s": 1_000_000_000}
-
-
 def parse_duration(text: str) -> int:
-    """'100us', '12ms', '1.5s' or a plain number of nanoseconds."""
-    match = re.fullmatch(r"\s*([0-9]*\.?[0-9]+)\s*([a-zµ]*)\s*", text)
-    if not match or match.group(2) not in ("",) + tuple(UNITS):
-        raise argparse.ArgumentTypeError(f"bad duration {text!r} (try 100us, 12ms)")
-    value = float(match.group(1)) * UNITS.get(match.group(2) or "ns")
-    return round(value)
+    """argparse type for durations; the parsing lives in pulse.core.units."""
+    try:
+        return units.parse_duration(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
 
 
 # --------------------------------------------------------------------------
@@ -181,6 +178,28 @@ def cmd_check(args) -> int:
 # --------------------------------------------------------------------------
 
 
+def _run_tui(playback, args) -> int:
+    from pulse.tui.app import PulseApp  # Textual loads only for the UI commands
+
+    PulseApp(playback, compare_path=args.compare).run()
+    return 0
+
+
+def cmd_replay(args) -> int:
+    from pulse.tui.model import Playback
+
+    return _run_tui(Playback.for_replay(load(args.path), args.budget), args)
+
+
+def cmd_live(args) -> int:
+    from pulse.core.recording import Follower
+    from pulse.tui.model import Playback
+
+    if not Path(args.path).is_dir():
+        raise RecordingError(f"{args.path}: live mode needs a recording directory")
+    return _run_tui(Playback.for_live(Follower(args.path), args.budget), args)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pulse", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -196,6 +215,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--budget", type=parse_duration, help="latency budget, e.g. 100us")
     window_args(p)
     p.set_defaults(func=cmd_summary)
+
+    for name, func, help_text in (
+            ("replay", cmd_replay, "terminal UI over a saved recording"),
+            ("live", cmd_live, "terminal UI following a recording as it is written")):
+        p = sub.add_parser(name, help=help_text)
+        p.add_argument("path")
+        p.add_argument("--budget", type=parse_duration,
+                       help="latency budget (default: capture threshold, else 100us)")
+        p.add_argument("--compare", help="second recording for the d key")
+        p.set_defaults(func=func)
 
     p = sub.add_parser("analyze", help="local diagnosis as analysis JSON")
     p.add_argument("path")
